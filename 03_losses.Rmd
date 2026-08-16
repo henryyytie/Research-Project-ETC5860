@@ -1,0 +1,544 @@
+---
+title: "03 Loss Matrix And Pinball Loss"
+author: "Henry Tie"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE, warning = FALSE, message = FALSE)
+source(file.path("R", "helpers.R"))
+load_research_packages(c(
+  "dplyr", "tidyr", "purrr", "tibble"
+))
+
+dir.create("data", showWarnings = FALSE)
+dir.create("results", showWarnings = FALSE)
+```
+
+## Load Forecasts
+
+```{r}
+# Load the saved simulated dataset from data folder into memory
+sim_data <- readRDS(file.path("data", "simulated_data.rds"))
+# Load the forecast result dataset from data folder into memory
+forecast_results <- readRDS(file.path("data", "forecast_results.rds"))
+
+# Extract the simulated returns
+sim_returns <- sim_data$sim_returns
+# Extract the out of sample model predictions
+model_evals <- forecast_results$model_evals
+# Extract the alpha value 
+alpha <- forecast_results$alpha
+# Extract the sequence of forecast time horizon
+horizons <- forecast_results$horizons
+```
+
+## Compute Loss Matrices
+
+```{r}
+# compute forecast error metrics across all models and horizons
+loss_results <- compute_all_losses(
+  model_evals = model_evals,
+  actual_returns = sim_returns,
+  alpha = alpha,
+  horizons = horizons
+)
+
+# Extract the names of all models stored inside the loss_evals, confirming that loss calculations were completed for every candidate model
+names(loss_results$loss_evals)
+# Extract the quantile loss matrix from specific model (Oracle GJR Garch Model - Look at the last 6 observations)
+loss_results$loss_evals$Oracle_GJRGARCH$loss_df |> tail()
+```
+
+## Pinball Loss And Violation Summaries
+
+```{r}
+# Extract the pinball loss summary table from loss_results
+pinball_summary_wide <- loss_results$pinball_summary_wide
+# # Extract the violation summary table from loss_results
+violation_summary_wide <- loss_results$violation_summary_wide
+
+pinball_summary_wide
+violation_summary_wide
+
+# Verify every model has an identical number of valid, non-missing loss evaluations across all horizons
+print(table(
+  loss_results$loss_all_models_valid$Model,
+  loss_results$loss_all_models_valid$Horizon
+))
+```
+
+## Save Loss Results
+
+```{r}
+# Save the loss results list into rds
+saveRDS(loss_results, file.path("data", "loss_results.rds"))
+
+# Exports the wide-format pinball loss summary table as a CSV spreadsheet
+write.csv(
+  pinball_summary_wide,
+  file.path("results", "pinball_summary_wide.csv"),
+  row.names = FALSE
+)
+
+# Exports the wide-format Value-at-Risk (VaR) violation summary table into CSV spreadsheet
+write.csv(
+  violation_summary_wide,
+  file.path("results", "violation_summary_wide.csv"),
+  row.names = FALSE
+)
+
+# Exports the detailed, observation-by-observation loss dataset across all models and horizons into CSV spreadsheet
+write.csv(
+  loss_results$loss_all_models_valid,
+  file.path("results", "loss_all_models_valid.csv"),
+  row.names = FALSE
+)
+```
+
+## Evaluation Sample Size Sensitivity Losses
+```{r}
+# Keep initial_window fixed at 200, then truncate the existing out-of-sample losses.
+# This isolates the effect of using fewer evaluation observations.
+evaluation_sizes <- c(200, 400, 600)
+evaluation_sample_from <- "start"
+
+evaluation_sample_size_losses <- list(
+  settings = list(
+    evaluation_sizes = evaluation_sizes,
+    evaluation_sample_from = evaluation_sample_from,
+    alpha = alpha,
+    horizons = horizons,
+    initial_window = forecast_results$initial_window
+  ),
+  results = list()
+)
+
+evaluation_pinball_tables <- list()
+evaluation_pinball_wide_tables <- list()
+
+for (n_eval in evaluation_sizes) {
+  eval_key <- paste0("n_eval_", n_eval)
+
+  # Select the first n_eval complete loss observations for each forecast horizon.
+  tmp_loss_long <- truncate_loss_long_by_evaluation_size(
+    loss_long = loss_results$loss_all_models_valid,
+    evaluation_size = n_eval,
+    horizons = horizons,
+    from = evaluation_sample_from
+  )
+
+  tmp_pinball <- summarise_loss_long_pinball(tmp_loss_long)
+
+  evaluation_sample_size_losses$results[[eval_key]] <- list(
+    evaluation_size = n_eval,
+    evaluation_sample_from = evaluation_sample_from,
+    loss_long = tmp_loss_long,
+    pinball_summary = tmp_pinball$pinball_summary,
+    pinball_summary_wide = tmp_pinball$pinball_summary_wide
+  )
+
+  evaluation_pinball_tables[[eval_key]] <- tmp_pinball$pinball_summary %>%
+    mutate(
+      Evaluation_Sample = eval_key,
+      Evaluation_Size = n_eval
+    ) %>%
+    select(Evaluation_Sample, Evaluation_Size, Horizon, Model, N_Forecasts, Mean_Pinball_Loss)
+
+  evaluation_pinball_wide_tables[[eval_key]] <- tmp_pinball$pinball_summary_wide %>%
+    mutate(
+      Evaluation_Sample = eval_key,
+      Evaluation_Size = n_eval
+    ) %>%
+    select(Evaluation_Sample, Evaluation_Size, Horizon, everything())
+}
+
+evaluation_pinball_summary <- bind_rows(evaluation_pinball_tables) %>%
+  arrange(Evaluation_Size, as.numeric(gsub("H", "", Horizon)), Model)
+
+evaluation_pinball_summary_wide <- bind_rows(evaluation_pinball_wide_tables) %>%
+  arrange(Evaluation_Size, as.numeric(gsub("H", "", Horizon)))
+
+evaluation_sample_size_losses$pinball_summary <- evaluation_pinball_summary
+evaluation_sample_size_losses$pinball_summary_wide <- evaluation_pinball_summary_wide
+
+saveRDS(
+  evaluation_sample_size_losses,
+  file.path("data", "evaluation_sample_size_losses.rds")
+)
+
+write.csv(
+  evaluation_pinball_summary,
+  file.path("results", "evaluation_sample_size_pinball_summary.csv"),
+  row.names = FALSE
+)
+
+write.csv(
+  evaluation_pinball_summary_wide,
+  file.path("results", "evaluation_sample_size_pinball_summary_by_horizon.csv"),
+  row.names = FALSE
+)
+```
+
+## Rolling Window Size Sensitivity Losses
+```{r}
+# Load forecasts generated with rolling windows of different lengths.
+rolling_window_sensitivity_forecasts <- readRDS(
+  file.path("data", "rolling_window_sensitivity_forecasts.rds")
+)
+
+rolling_window_sensitivity_losses <- list(
+  settings = rolling_window_sensitivity_forecasts$settings,
+  results = list()
+)
+
+rolling_window_pinball_tables <- list()
+rolling_window_pinball_wide_tables <- list()
+rolling_window_loss_count_tables <- list()
+
+for (rolling_window_key in names(rolling_window_sensitivity_forecasts$results)) {
+  rolling_window_item <- rolling_window_sensitivity_forecasts$results[[rolling_window_key]]
+
+  tmp_loss_results <- compute_all_losses(
+    model_evals = rolling_window_item$model_evals,
+    actual_returns = sim_returns,
+    alpha = alpha,
+    horizons = horizons
+  )
+
+  tmp_loss_counts <- tmp_loss_results$loss_all_models_valid %>%
+    count(Model, Horizon, name = "N_Forecasts")
+
+  rolling_window_sensitivity_losses$results[[rolling_window_key]] <- list(
+    rolling_window_size = rolling_window_item$rolling_window_size,
+    loss_results = tmp_loss_results,
+    loss_counts = tmp_loss_counts
+  )
+
+  rolling_window_pinball_tables[[rolling_window_key]] <- tmp_loss_results$pinball_summary %>%
+    left_join(tmp_loss_counts, by = c("Model", "Horizon")) %>%
+    mutate(
+      Rolling_Window_Setting = rolling_window_key,
+      Rolling_Window_Size = rolling_window_item$rolling_window_size
+    ) %>%
+    select(Rolling_Window_Setting, Rolling_Window_Size, Horizon, Model, N_Forecasts, Mean_Pinball_Loss)
+
+  rolling_window_pinball_wide_tables[[rolling_window_key]] <- tmp_loss_results$pinball_summary_wide %>%
+    mutate(
+      Rolling_Window_Setting = rolling_window_key,
+      Rolling_Window_Size = rolling_window_item$rolling_window_size
+    ) %>%
+    select(Rolling_Window_Setting, Rolling_Window_Size, Horizon, everything())
+
+  rolling_window_loss_count_tables[[rolling_window_key]] <- tmp_loss_counts %>%
+    mutate(
+      Rolling_Window_Setting = rolling_window_key,
+      Rolling_Window_Size = rolling_window_item$rolling_window_size
+    ) %>%
+    select(Rolling_Window_Setting, Rolling_Window_Size, Horizon, Model, N_Forecasts)
+}
+
+rolling_window_pinball_summary <- bind_rows(rolling_window_pinball_tables) %>%
+  arrange(Rolling_Window_Size, as.numeric(gsub("H", "", Horizon)), Model)
+
+rolling_window_pinball_summary_wide <- bind_rows(rolling_window_pinball_wide_tables) %>%
+  arrange(Rolling_Window_Size, as.numeric(gsub("H", "", Horizon)))
+
+rolling_window_loss_counts <- bind_rows(rolling_window_loss_count_tables) %>%
+  arrange(Rolling_Window_Size, as.numeric(gsub("H", "", Horizon)), Model)
+
+rolling_window_sensitivity_losses$pinball_summary <- rolling_window_pinball_summary
+rolling_window_sensitivity_losses$pinball_summary_wide <- rolling_window_pinball_summary_wide
+rolling_window_sensitivity_losses$loss_counts <- rolling_window_loss_counts
+
+saveRDS(
+  rolling_window_sensitivity_losses,
+  file.path("data", "rolling_window_sensitivity_losses.rds")
+)
+
+write.csv(
+  rolling_window_pinball_summary,
+  file.path("results", "rolling_window_pinball_summary.csv"),
+  row.names = FALSE
+)
+
+write.csv(
+  rolling_window_pinball_summary_wide,
+  file.path("results", "rolling_window_pinball_summary_by_horizon.csv"),
+  row.names = FALSE
+)
+
+write.csv(
+  rolling_window_loss_counts,
+  file.path("results", "rolling_window_loss_counts.csv"),
+  row.names = FALSE
+)
+```
+
+## Rolling Window Common Sample Losses
+```{r}
+# For a clean comparison across rolling-window sizes, keep only forecast times
+# where every rolling-window setting and every model has a valid loss.
+rolling_window_common_samples <- build_common_complete_case_loss_samples(
+  loss_results_by_setting = rolling_window_sensitivity_losses$results,
+  horizons = horizons,
+  setting_size_name = "rolling_window_size"
+)
+
+rolling_window_common_sample_losses <- list(
+  settings = c(
+    rolling_window_sensitivity_losses$settings,
+    list(
+      common_complete_case = TRUE,
+      common_sample_rule = paste(
+        "Within each horizon, keep only times where every rolling-window",
+        "setting and every model has a valid loss."
+      )
+    )
+  ),
+  common_times = rolling_window_common_samples$common_times,
+  common_counts = rolling_window_common_samples$common_counts,
+  results = list()
+)
+
+rolling_window_common_pinball_tables <- list()
+rolling_window_common_pinball_wide_tables <- list()
+
+for (rolling_window_key in names(rolling_window_sensitivity_losses$results)) {
+  rolling_window_item <- rolling_window_sensitivity_losses$results[[rolling_window_key]]
+  tmp_loss_long <- rolling_window_common_samples$loss_long_by_setting[[rolling_window_key]]
+  tmp_pinball <- summarise_loss_long_pinball(tmp_loss_long)
+
+  rolling_window_common_sample_losses$results[[rolling_window_key]] <- list(
+    rolling_window_size = rolling_window_item$rolling_window_size,
+    loss_long = tmp_loss_long,
+    pinball_summary = tmp_pinball$pinball_summary,
+    pinball_summary_wide = tmp_pinball$pinball_summary_wide
+  )
+
+  rolling_window_common_pinball_tables[[rolling_window_key]] <- tmp_pinball$pinball_summary %>%
+    mutate(
+      Rolling_Window_Setting = rolling_window_key,
+      Rolling_Window_Size = rolling_window_item$rolling_window_size
+    ) %>%
+    select(Rolling_Window_Setting, Rolling_Window_Size, Horizon, Model, N_Forecasts, Mean_Pinball_Loss)
+
+  rolling_window_common_pinball_wide_tables[[rolling_window_key]] <- tmp_pinball$pinball_summary_wide %>%
+    mutate(
+      Rolling_Window_Setting = rolling_window_key,
+      Rolling_Window_Size = rolling_window_item$rolling_window_size
+    ) %>%
+    select(Rolling_Window_Setting, Rolling_Window_Size, Horizon, everything())
+}
+
+rolling_window_common_pinball_summary <- bind_rows(rolling_window_common_pinball_tables) %>%
+  arrange(Rolling_Window_Size, as.numeric(gsub("H", "", Horizon)), Model)
+
+rolling_window_common_pinball_summary_wide <- bind_rows(rolling_window_common_pinball_wide_tables) %>%
+  arrange(Rolling_Window_Size, as.numeric(gsub("H", "", Horizon)))
+
+rolling_window_common_sample_losses$pinball_summary <- rolling_window_common_pinball_summary
+rolling_window_common_sample_losses$pinball_summary_wide <- rolling_window_common_pinball_summary_wide
+rolling_window_common_sample_losses$loss_counts <- rolling_window_common_samples$setting_counts
+
+saveRDS(
+  rolling_window_common_sample_losses,
+  file.path("data", "rolling_window_common_sample_losses.rds")
+)
+
+write.csv(
+  rolling_window_common_pinball_summary,
+  file.path("results", "rolling_window_common_sample_pinball_summary.csv"),
+  row.names = FALSE
+)
+
+write.csv(
+  rolling_window_common_pinball_summary_wide,
+  file.path("results", "rolling_window_common_sample_pinball_summary_by_horizon.csv"),
+  row.names = FALSE
+)
+
+write.csv(
+  rolling_window_common_samples$common_counts,
+  file.path("results", "rolling_window_common_sample_counts.csv"),
+  row.names = FALSE
+)
+
+write.csv(
+  rolling_window_common_samples$setting_counts,
+  file.path("results", "rolling_window_common_sample_loss_counts.csv"),
+  row.names = FALSE
+)
+```
+
+## Quantile Error Sensitivity Losses
+```{r}
+# Load the quantile error forecast
+quantile_error_sensitivity_forecasts <- readRDS(
+  file.path("data", "quantile_error_sensitivity_forecasts.rds")
+)
+
+# Copy the experiment setting and create a empty result list to store output
+quantile_error_sensitivity_losses <- list(
+  settings = quantile_error_sensitivity_forecasts$settings,
+  results = list()
+)
+
+# Create empty master list to store pinball loss across the error level
+quantile_error_pinball_tables <- list()
+
+for (qerr_key in names(quantile_error_sensitivity_forecasts$results)) {
+  # Extract the forecast data
+  qerr_item <- quantile_error_sensitivity_forecasts$results[[qerr_key]]
+  # Create the label for column title 
+  qerr_label <- make_quantile_error_label(qerr_item$quantile_error)
+
+  # Measure the loss for the specific quantile error value
+  tmp_loss_results <- compute_all_losses(
+    # Passes the forecast evaluations generated
+    model_evals = qerr_item$model_evals,
+    actual_returns = sim_returns,
+    alpha = alpha,
+    horizons = horizons
+  )
+
+  # Store the result into the master list 
+  quantile_error_sensitivity_losses$results[[qerr_key]] <- list(
+    quantile_error = qerr_item$quantile_error,
+    quantile_error_label = qerr_label,
+    loss_results = tmp_loss_results
+  )
+
+  # Modify the summary pinball loss for clearer presentation
+  quantile_error_pinball_tables[[qerr_key]] <- tmp_loss_results$pinball_summary_wide %>%
+    # Add new identifying column
+    mutate(
+      Quantile_Error_Setting = qerr_key,
+      Quantile_Error_Label = qerr_label,
+      Quantile_Error = qerr_item$quantile_error
+    ) %>%
+    # Reorder the column 
+    select(Quantile_Error_Setting, Quantile_Error_Label, Quantile_Error, Horizon, everything())
+}
+
+# Combine the result into a single data frame
+quantile_error_pinball_summary <- bind_rows(quantile_error_pinball_tables) %>%
+  # Sort it in ascending order for horizon (H1, H2, ...) and also quantile error (-0.05, -0.01, ...)
+  arrange(as.numeric(gsub("H", "", Horizon)), Quantile_Error)
+
+# Add the result to the master list (Contain setting, result, pinball summary)
+quantile_error_sensitivity_losses$pinball_summary <- quantile_error_pinball_summary
+
+# Save the data in a binary format
+saveRDS(
+  quantile_error_sensitivity_losses,
+  file.path("data", "quantile_error_sensitivity_losses.rds")
+)
+
+# Reshape the pinball loss summary table
+clean_quantile_error_pinball_summary <- quantile_error_pinball_summary %>%
+  # Select these columns 
+  select(Horizon, Quantile_Error_Label, Oracle_GJRGARCH_Perturbed) %>%
+  pivot_wider(
+    # Each quantile error become new column
+    names_from = Quantile_Error_Label,
+    values_from = Oracle_GJRGARCH_Perturbed,
+    # Add Perturbed_ in front of every column name 
+    names_prefix = "Perturbed_"
+  ) %>%
+  # Merge Baseline Benchmark Models
+  left_join(
+    pinball_summary_wide %>%
+      select(Horizon, Oracle_GJRGARCH, sGARCH, eGARCH, gjrGARCH, HS),
+    by = "Horizon"
+  ) %>%
+  # Sort the horizon in ascending order 
+  arrange(as.numeric(gsub("H", "", Horizon))) %>%
+  # Reorder the column 
+  select(
+    Horizon,
+    Oracle_GJRGARCH,
+    sGARCH,
+    eGARCH,
+    gjrGARCH,
+    HS,
+    starts_with("Perturbed_")
+  )
+
+# Exporting Clean Comparison Summary into csv file
+write.csv(
+  clean_quantile_error_pinball_summary,
+  file.path("results", "quantile_error_pinball_summary_by_horizon.csv"),
+  row.names = FALSE
+)
+```
+
+# Omega Sensitivity Losses
+```{r eval=FALSE}
+# Load the omega parameter sensitivity forecast data
+omega_sensitivity_forecasts <- readRDS(
+  file.path("data", "omega_sensitivity_forecasts.rds")
+)
+
+# Copies over the experimental settings from forecast and create an empty result list to store outcome
+omega_sensitivity_losses <- list(
+  settings = omega_sensitivity_forecasts$settings,
+  results = list()
+)
+
+# Creates an empty list that collect formatted pinball loss summary tables across each omega 
+omega_pinball_tables <- list()
+
+for (omega_key in names(omega_sensitivity_forecasts$results)) {
+  # Extracts the forecast outputs, simulation data, and parameters for the current omega value
+  omega_item <- omega_sensitivity_forecasts$results[[omega_key]]
+
+  # calculate forecast error and loss function
+  tmp_loss_results <- compute_all_losses(
+    model_evals = omega_item$model_evals,
+    actual_returns = omega_item$sim_returns,
+    alpha = omega_sensitivity_forecasts$settings$alpha,
+    horizons = omega_sensitivity_forecasts$settings$horizons
+  )
+
+  # Saves the multiplier factor, exact omega value and loss result
+  omega_sensitivity_losses$results[[omega_key]] <- list(
+    omega_multiplier = omega_item$omega_multiplier,
+    omega = omega_item$omega,
+    loss_results = tmp_loss_results
+  )
+
+  # Format the pinball loss table by adding omega multiplier and exact omega value
+  omega_pinball_tables[[omega_key]] <- tmp_loss_results$pinball_summary_wide %>%
+    mutate(
+      Omega_Multiplier = omega_item$omega_multiplier,
+      Omega = omega_item$omega
+    ) %>%
+    select(Omega_Multiplier, Omega, Horizon, everything())
+
+  # Export the pinball summary into CSV spreadsheet 
+  write.csv(
+    omega_pinball_tables[[omega_key]],
+    file.path("results", paste0("omega_pinball_summary_", omega_key, ".csv")),
+    row.names = FALSE
+  )
+}
+
+# Stack all the pinball loss table into a single data frame
+omega_pinball_summary <- bind_rows(omega_pinball_tables)
+# Attaches the full combined pinball summary table to the main losses list
+omega_sensitivity_losses$pinball_summary <- omega_pinball_summary
+
+# Save the complete list of loss evaluation as a binary file
+saveRDS(
+  omega_sensitivity_losses,
+  file.path("data", "omega_sensitivity_losses.rds")
+)
+
+# Exports the master combined pinball summary table into CSV spreadsheet
+write.csv(
+  omega_pinball_summary,
+  file.path("results", "omega_pinball_summary.csv"),
+  row.names = FALSE
+)
+```

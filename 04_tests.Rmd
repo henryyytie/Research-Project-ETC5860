@@ -1,0 +1,787 @@
+---
+title: "04 Model Comparison Tests"
+author: "Henry Tie"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE, warning = FALSE, message = FALSE)
+source(file.path("R", "helpers.R"))
+load_research_packages(c(
+  "dplyr", "tidyr", "purrr", "tibble", "MCS", "tsutils", "stringr"
+))
+
+dir.create("data", showWarnings = FALSE)
+dir.create("results", showWarnings = FALSE)
+```
+
+## Load Loss Data
+
+```{r}
+# Load and save the forecast result into the memory
+forecast_results <- readRDS(file.path("data", "forecast_results.rds"))
+# Load and save the loss result into the memory
+loss_results <- readRDS(file.path("data", "loss_results.rds"))
+
+# Extracts the vector of forecast horizons
+horizons <- forecast_results$horizons
+# Extracts the long-format data frame containing all valid loss observations across models, dates, and horizons
+loss_long <- loss_results$loss_all_models_valid
+```
+
+## MCS Procedure
+
+```{r cache=TRUE}
+# Run MCS procedure and save the result 
+mcs_all_horizons <- run_mcs_all_horizons(
+  horizons = horizons,
+  loss_long = loss_long,
+  alpha_mcs = 0.05,
+  B = 5000,
+  statistic = "Tmax",
+  seed = 123
+)
+
+# Extracts the summary table to shows which model remain in the model confidence set 
+mcs_included_summary <- mcs_all_horizons$Included_Summary
+mcs_included_summary
+
+
+# mcs_all_horizons$Included_Matrix
+```
+
+## Nemenyi Test
+
+```{r cache=TRUE}
+# Perform non-parametric Nemenyi post-hoc tests across every forecast horizon
+nemenyi_all_horizons <- run_nemenyi_all_horizons(
+  horizons = horizons,
+  loss_long = loss_long,
+  conf.level = 0.95,
+  plottype = "none"
+)
+
+# Extract the output result in a table form 
+nemenyi_not_different_summary <- nemenyi_all_horizons$Not_Different_Summary
+nemenyi_not_different_summary
+
+# Prints the overall rank summary table showing average rank for each candidate model across all forecast horizons
+nemenyi_all_horizons$Rank_Summary
+```
+
+## Visual aid for Nemenyi Test 
+## Model Comparison with the Best (MCB) Plot
+
+```{r}
+# Perform a Nemenyi statistical rank test and generate a plot for a single target horizon
+nemenyi_H1_plot <- run_nemenyi_horizon(
+  horizon_name = "H1",
+  loss_long = loss_long,
+  conf.level = 0.95,
+  plottype = "mcb"
+)
+```
+
+## Save Test Results
+
+```{r}
+# Bundles the complete Model Confidence Set and Nemenyi output
+test_results <- list(
+  mcs_all_horizons = mcs_all_horizons,
+  nemenyi_all_horizons = nemenyi_all_horizons
+)
+
+# Save the test result into a binary file
+saveRDS(test_results, file.path("data", "test_results.rds"))
+
+# Export the MCS result into CSV file
+write.csv(
+  mcs_included_summary,
+  file.path("results", "mcs_included_summary.csv"),
+  row.names = FALSE
+)
+
+# Export the Nemenyi result into CSV file
+write.csv(
+  nemenyi_not_different_summary,
+  file.path("results", "nemenyi_not_different_summary.csv"),
+  row.names = FALSE
+)
+```
+
+## Evaluation Sample Size Sensitivity Tests
+```{r cache=TRUE}
+# Load the truncated-loss experiment created in 03_losses.Rmd
+evaluation_sample_size_losses <- readRDS(
+  file.path("data", "evaluation_sample_size_losses.rds")
+)
+
+evaluation_sample_size_tests <- list(
+  settings = evaluation_sample_size_losses$settings,
+  results = list()
+)
+
+evaluation_mcs_tables <- list()
+evaluation_nemenyi_tables <- list()
+
+for (eval_key in names(evaluation_sample_size_losses$results)) {
+  eval_item <- evaluation_sample_size_losses$results[[eval_key]]
+
+  # Run MCS using only the truncated evaluation sample.
+  tmp_mcs <- run_mcs_all_horizons(
+    horizons = horizons,
+    loss_long = eval_item$loss_long,
+    alpha_mcs = 0.05,
+    B = 5000,
+    statistic = "Tmax",
+    seed = 123
+  )
+
+  # Run Nemenyi using only the truncated evaluation sample.
+  tmp_nemenyi <- run_nemenyi_all_horizons(
+    horizons = horizons,
+    loss_long = eval_item$loss_long,
+    conf.level = 0.95,
+    plottype = "none"
+  )
+
+  evaluation_sample_size_tests$results[[eval_key]] <- list(
+    evaluation_size = eval_item$evaluation_size,
+    evaluation_sample_from = eval_item$evaluation_sample_from,
+    mcs = tmp_mcs,
+    nemenyi = tmp_nemenyi
+  )
+
+  evaluation_mcs_tables[[eval_key]] <- tmp_mcs$Included_Summary %>%
+    mutate(
+      Evaluation_Sample = eval_key,
+      Evaluation_Size = eval_item$evaluation_size
+    ) %>%
+    select(Evaluation_Sample, Evaluation_Size, Horizon, everything())
+
+  evaluation_nemenyi_tables[[eval_key]] <- tmp_nemenyi$Not_Different_Summary %>%
+    mutate(
+      Evaluation_Sample = eval_key,
+      Evaluation_Size = eval_item$evaluation_size
+    ) %>%
+    select(Evaluation_Sample, Evaluation_Size, Horizon, everything())
+}
+
+evaluation_mcs_summary <- bind_rows(evaluation_mcs_tables) %>%
+  arrange(Evaluation_Size, as.numeric(gsub("H", "", Horizon)))
+
+evaluation_nemenyi_summary <- bind_rows(evaluation_nemenyi_tables) %>%
+  arrange(Evaluation_Size, as.numeric(gsub("H", "", Horizon)))
+
+evaluation_sample_size_tests$mcs_summary <- evaluation_mcs_summary
+evaluation_sample_size_tests$nemenyi_summary <- evaluation_nemenyi_summary
+
+saveRDS(
+  evaluation_sample_size_tests,
+  file.path("data", "evaluation_sample_size_tests.rds")
+)
+
+evaluation_mcs_matrix <- evaluation_mcs_summary %>%
+  mutate(Included_Models = shorten_names(Included_Models)) %>%
+  select(Horizon, Evaluation_Size, Included_Models) %>%
+  pivot_wider(
+    names_from = Evaluation_Size,
+    values_from = Included_Models,
+    names_prefix = "N_"
+  ) %>%
+  arrange(as.numeric(gsub("H", "", Horizon)))
+
+evaluation_nemenyi_matrix <- evaluation_nemenyi_summary %>%
+  mutate(
+    Clean_Best = shorten_names(Best_Model),
+    Clean_Non_Diff = shorten_names(Models_Not_Significantly_Different_From_Best),
+    Rank_Formatted = round(Best_Mean_Rank, 2),
+    Nemenyi_Result = if_else(
+      N_Not_Significantly_Different == 1,
+      paste0(Clean_Best, " (", Rank_Formatted, ")"),
+      paste0(Clean_Best, " (", Rank_Formatted, ") [Equal: ", Clean_Non_Diff, "]")
+    )
+  ) %>%
+  select(Horizon, Evaluation_Size, Nemenyi_Result) %>%
+  pivot_wider(
+    names_from = Evaluation_Size,
+    values_from = Nemenyi_Result,
+    names_prefix = "N_"
+  ) %>%
+  arrange(as.numeric(gsub("H", "", Horizon)))
+
+write.csv(
+  evaluation_mcs_summary,
+  file.path("results", "evaluation_sample_size_mcs_summary.csv"),
+  row.names = FALSE
+)
+
+write.csv(
+  evaluation_nemenyi_summary,
+  file.path("results", "evaluation_sample_size_nemenyi_summary.csv"),
+  row.names = FALSE
+)
+
+write.csv(
+  evaluation_mcs_matrix,
+  file.path("results", "evaluation_sample_size_mcs_summary_by_horizon.csv"),
+  row.names = FALSE
+)
+
+write.csv(
+  evaluation_nemenyi_matrix,
+  file.path("results", "evaluation_sample_size_nemenyi_summary_by_horizon.csv"),
+  row.names = FALSE
+)
+```
+
+## Rolling Window Size Sensitivity Tests
+```{r cache=TRUE}
+# Load the rolling-window loss experiment created in 03_losses.Rmd
+rolling_window_sensitivity_losses <- readRDS(
+  file.path("data", "rolling_window_sensitivity_losses.rds")
+)
+
+rolling_horizons <- rolling_window_sensitivity_losses$settings$horizons
+
+rolling_window_sensitivity_tests <- list(
+  settings = rolling_window_sensitivity_losses$settings,
+  results = list()
+)
+
+rolling_window_mcs_tables <- list()
+rolling_window_nemenyi_tables <- list()
+
+for (rolling_window_key in names(rolling_window_sensitivity_losses$results)) {
+  rolling_window_item <- rolling_window_sensitivity_losses$results[[rolling_window_key]]
+  tmp_loss_results <- rolling_window_item$loss_results
+
+  tmp_mcs <- run_mcs_all_horizons(
+    horizons = rolling_horizons,
+    loss_long = tmp_loss_results$loss_all_models_valid,
+    alpha_mcs = 0.05,
+    B = 5000,
+    statistic = "Tmax",
+    seed = 123
+  )
+
+  tmp_nemenyi <- run_nemenyi_all_horizons(
+    horizons = rolling_horizons,
+    loss_long = tmp_loss_results$loss_all_models_valid,
+    conf.level = 0.95,
+    plottype = "none"
+  )
+
+  rolling_window_sensitivity_tests$results[[rolling_window_key]] <- list(
+    rolling_window_size = rolling_window_item$rolling_window_size,
+    mcs = tmp_mcs,
+    nemenyi = tmp_nemenyi
+  )
+
+  rolling_window_mcs_tables[[rolling_window_key]] <- tmp_mcs$Included_Summary %>%
+    mutate(
+      Rolling_Window_Setting = rolling_window_key,
+      Rolling_Window_Size = rolling_window_item$rolling_window_size
+    ) %>%
+    select(Rolling_Window_Setting, Rolling_Window_Size, Horizon, everything())
+
+  rolling_window_nemenyi_tables[[rolling_window_key]] <- tmp_nemenyi$Not_Different_Summary %>%
+    mutate(
+      Rolling_Window_Setting = rolling_window_key,
+      Rolling_Window_Size = rolling_window_item$rolling_window_size
+    ) %>%
+    select(Rolling_Window_Setting, Rolling_Window_Size, Horizon, everything())
+}
+
+rolling_window_mcs_summary <- bind_rows(rolling_window_mcs_tables) %>%
+  arrange(Rolling_Window_Size, as.numeric(gsub("H", "", Horizon)))
+
+rolling_window_nemenyi_summary <- bind_rows(rolling_window_nemenyi_tables) %>%
+  arrange(Rolling_Window_Size, as.numeric(gsub("H", "", Horizon)))
+
+rolling_window_sensitivity_tests$mcs_summary <- rolling_window_mcs_summary
+rolling_window_sensitivity_tests$nemenyi_summary <- rolling_window_nemenyi_summary
+
+saveRDS(
+  rolling_window_sensitivity_tests,
+  file.path("data", "rolling_window_sensitivity_tests.rds")
+)
+
+rolling_window_mcs_matrix <- rolling_window_mcs_summary %>%
+  mutate(Included_Models = shorten_names(Included_Models)) %>%
+  select(Horizon, Rolling_Window_Size, Included_Models) %>%
+  pivot_wider(
+    names_from = Rolling_Window_Size,
+    values_from = Included_Models,
+    names_prefix = "RW_"
+  ) %>%
+  arrange(as.numeric(gsub("H", "", Horizon)))
+
+rolling_window_nemenyi_matrix <- rolling_window_nemenyi_summary %>%
+  mutate(
+    Clean_Best = shorten_names(Best_Model),
+    Clean_Non_Diff = shorten_names(Models_Not_Significantly_Different_From_Best),
+    Rank_Formatted = round(Best_Mean_Rank, 2),
+    Nemenyi_Result = if_else(
+      N_Not_Significantly_Different == 1,
+      paste0(Clean_Best, " (", Rank_Formatted, ")"),
+      paste0(Clean_Best, " (", Rank_Formatted, ") [Equal: ", Clean_Non_Diff, "]")
+    )
+  ) %>%
+  select(Horizon, Rolling_Window_Size, Nemenyi_Result) %>%
+  pivot_wider(
+    names_from = Rolling_Window_Size,
+    values_from = Nemenyi_Result,
+    names_prefix = "RW_"
+  ) %>%
+  arrange(as.numeric(gsub("H", "", Horizon)))
+
+write.csv(
+  rolling_window_mcs_summary,
+  file.path("results", "rolling_window_mcs_summary.csv"),
+  row.names = FALSE
+)
+
+write.csv(
+  rolling_window_nemenyi_summary,
+  file.path("results", "rolling_window_nemenyi_summary.csv"),
+  row.names = FALSE
+)
+
+write.csv(
+  rolling_window_mcs_matrix,
+  file.path("results", "rolling_window_mcs_summary_by_horizon.csv"),
+  row.names = FALSE
+)
+
+write.csv(
+  rolling_window_nemenyi_matrix,
+  file.path("results", "rolling_window_nemenyi_summary_by_horizon.csv"),
+  row.names = FALSE
+)
+```
+
+## Rolling Window Common Sample Tests
+```{r cache=TRUE}
+# Use the clean common complete-case sample created in 03_losses.Rmd.
+rolling_window_common_sample_losses <- readRDS(
+  file.path("data", "rolling_window_common_sample_losses.rds")
+)
+
+rolling_common_horizons <- rolling_window_common_sample_losses$settings$horizons
+
+rolling_window_common_sample_tests <- list(
+  settings = rolling_window_common_sample_losses$settings,
+  common_counts = rolling_window_common_sample_losses$common_counts,
+  results = list()
+)
+
+rolling_window_common_mcs_tables <- list()
+rolling_window_common_nemenyi_tables <- list()
+
+for (rolling_window_key in names(rolling_window_common_sample_losses$results)) {
+  rolling_window_item <- rolling_window_common_sample_losses$results[[rolling_window_key]]
+
+  tmp_mcs <- run_mcs_all_horizons(
+    horizons = rolling_common_horizons,
+    loss_long = rolling_window_item$loss_long,
+    alpha_mcs = 0.05,
+    B = 5000,
+    statistic = "Tmax",
+    seed = 123
+  )
+
+  tmp_nemenyi <- run_nemenyi_all_horizons(
+    horizons = rolling_common_horizons,
+    loss_long = rolling_window_item$loss_long,
+    conf.level = 0.95,
+    plottype = "none"
+  )
+
+  rolling_window_common_sample_tests$results[[rolling_window_key]] <- list(
+    rolling_window_size = rolling_window_item$rolling_window_size,
+    mcs = tmp_mcs,
+    nemenyi = tmp_nemenyi
+  )
+
+  rolling_window_common_mcs_tables[[rolling_window_key]] <- tmp_mcs$Included_Summary %>%
+    mutate(
+      Rolling_Window_Setting = rolling_window_key,
+      Rolling_Window_Size = rolling_window_item$rolling_window_size
+    ) %>%
+    select(Rolling_Window_Setting, Rolling_Window_Size, Horizon, everything())
+
+  rolling_window_common_nemenyi_tables[[rolling_window_key]] <- tmp_nemenyi$Not_Different_Summary %>%
+    mutate(
+      Rolling_Window_Setting = rolling_window_key,
+      Rolling_Window_Size = rolling_window_item$rolling_window_size
+    ) %>%
+    select(Rolling_Window_Setting, Rolling_Window_Size, Horizon, everything())
+}
+
+rolling_window_common_mcs_summary <- bind_rows(rolling_window_common_mcs_tables) %>%
+  arrange(Rolling_Window_Size, as.numeric(gsub("H", "", Horizon)))
+
+rolling_window_common_nemenyi_summary <- bind_rows(rolling_window_common_nemenyi_tables) %>%
+  arrange(Rolling_Window_Size, as.numeric(gsub("H", "", Horizon)))
+
+rolling_window_common_sample_tests$mcs_summary <- rolling_window_common_mcs_summary
+rolling_window_common_sample_tests$nemenyi_summary <- rolling_window_common_nemenyi_summary
+
+saveRDS(
+  rolling_window_common_sample_tests,
+  file.path("data", "rolling_window_common_sample_tests.rds")
+)
+
+rolling_window_common_mcs_matrix <- rolling_window_common_mcs_summary %>%
+  mutate(Included_Models = shorten_names(Included_Models)) %>%
+  select(Horizon, Rolling_Window_Size, Included_Models) %>%
+  pivot_wider(
+    names_from = Rolling_Window_Size,
+    values_from = Included_Models,
+    names_prefix = "RW_"
+  ) %>%
+  arrange(as.numeric(gsub("H", "", Horizon)))
+
+rolling_window_common_nemenyi_matrix <- rolling_window_common_nemenyi_summary %>%
+  mutate(
+    Clean_Best = shorten_names(Best_Model),
+    Clean_Non_Diff = shorten_names(Models_Not_Significantly_Different_From_Best),
+    Rank_Formatted = round(Best_Mean_Rank, 2),
+    Nemenyi_Result = if_else(
+      N_Not_Significantly_Different == 1,
+      paste0(Clean_Best, " (", Rank_Formatted, ")"),
+      paste0(Clean_Best, " (", Rank_Formatted, ") [Equal: ", Clean_Non_Diff, "]")
+    )
+  ) %>%
+  select(Horizon, Rolling_Window_Size, Nemenyi_Result) %>%
+  pivot_wider(
+    names_from = Rolling_Window_Size,
+    values_from = Nemenyi_Result,
+    names_prefix = "RW_"
+  ) %>%
+  arrange(as.numeric(gsub("H", "", Horizon)))
+
+write.csv(
+  rolling_window_common_mcs_summary,
+  file.path("results", "rolling_window_common_sample_mcs_summary.csv"),
+  row.names = FALSE
+)
+
+write.csv(
+  rolling_window_common_nemenyi_summary,
+  file.path("results", "rolling_window_common_sample_nemenyi_summary.csv"),
+  row.names = FALSE
+)
+
+write.csv(
+  rolling_window_common_mcs_matrix,
+  file.path("results", "rolling_window_common_sample_mcs_summary_by_horizon.csv"),
+  row.names = FALSE
+)
+
+write.csv(
+  rolling_window_common_nemenyi_matrix,
+  file.path("results", "rolling_window_common_sample_nemenyi_summary_by_horizon.csv"),
+  row.names = FALSE
+)
+```
+
+## Quantile Error Sensitivity Tests
+```{r}
+# Load the quantile loss binary file 
+quantile_error_sensitivity_losses <- readRDS(
+  file.path("data", "quantile_error_sensitivity_losses.rds")
+)
+
+# Create a new master list, copy the experiment setting from "losses" and create a empty result list to store output
+quantile_error_sensitivity_tests <- list(
+  settings = quantile_error_sensitivity_losses$settings,
+  results = list()
+)
+
+# Create empty list to collect statistical test results
+quantile_error_mcs_tables <- list()
+quantile_error_nemenyi_tables <- list()
+
+# loops through each quantile error setting, run MCS and Nemenyi, store the formatted test summaries into tables
+for (qerr_key in names(quantile_error_sensitivity_losses$results)) {
+  # Extracts the dataset stored under the current error key
+  qerr_item <- quantile_error_sensitivity_losses$results[[qerr_key]]
+  # Extract the loss output 
+  tmp_loss_results <- qerr_item$loss_results
+  # Create the label for column title 
+  qerr_label <- make_quantile_error_label(qerr_item$quantile_error)
+
+  # Run MCS test 
+  tmp_mcs <- run_mcs_all_horizons(
+    horizons = horizons,
+    loss_long = tmp_loss_results$loss_all_models_valid,
+    alpha_mcs = 0.05,
+    B = 5000,
+    statistic = "Tmax",
+    seed = 123
+  )
+
+  # Run Nemenyi test
+  tmp_nemenyi <- run_nemenyi_all_horizons(
+    horizons = horizons,
+    loss_long = tmp_loss_results$loss_all_models_valid,
+    conf.level = 0.95,
+    plottype = "none"
+  )
+
+  # Store result into the master list
+  quantile_error_sensitivity_tests$results[[qerr_key]] <- list(
+    quantile_error = qerr_item$quantile_error,
+    quantile_error_label = qerr_label,
+    mcs = tmp_mcs,
+    nemenyi = tmp_nemenyi
+  )
+
+  # Formatting table for MCS 
+  quantile_error_mcs_tables[[qerr_key]] <- tmp_mcs$Included_Summary %>%
+    # Create new column with quantile error identifier
+    mutate(
+      Quantile_Error_Setting = qerr_key,
+      Quantile_Error_Label = qerr_label,
+      Quantile_Error = qerr_item$quantile_error
+    ) %>%
+    # Reorder the column
+    select(Quantile_Error_Setting, Quantile_Error_Label, Quantile_Error, Horizon, everything())
+
+  # Formatting table for Nemenyi
+  quantile_error_nemenyi_tables[[qerr_key]] <- tmp_nemenyi$Not_Different_Summary %>%
+    # Create new column with quantile error identifier
+    mutate(
+      Quantile_Error_Setting = qerr_key,
+      Quantile_Error_Label = qerr_label,
+      Quantile_Error = qerr_item$quantile_error
+    ) %>%
+    # Reorder the column
+    select(Quantile_Error_Setting, Quantile_Error_Label, Quantile_Error, Horizon, everything())
+}
+
+# Combine the MCS result into a single data frame
+quantile_error_mcs_summary <- bind_rows(quantile_error_mcs_tables) %>%
+  # Sort it in ascending order for horizon (H1, H2, ...) and also quantile error (-0.05, -0.01, ...)
+  arrange(as.numeric(gsub("H", "", Horizon)), Quantile_Error)
+
+# Combine the Nemenyi result into a single data frame
+quantile_error_nemenyi_summary <- bind_rows(quantile_error_nemenyi_tables) %>%
+  # Sort it in ascending order for horizon (H1, H2, ...) and also quantile error (-0.05, -0.01, ...)
+  arrange(as.numeric(gsub("H", "", Horizon)), Quantile_Error)
+
+# Save Summary Tables to Master List
+quantile_error_sensitivity_tests$mcs_summary <- quantile_error_mcs_summary
+quantile_error_sensitivity_tests$nemenyi_summary <- quantile_error_nemenyi_summary
+# quantile_error_sensitivity_tests (Master list) contain "settings", "results", "mcs_summary", "nemenyi_summary"
+
+# Save the result into binary file
+saveRDS(
+  quantile_error_sensitivity_tests,
+  file.path("data", "quantile_error_sensitivity_tests.rds")
+)
+
+# Reshape the MCS result 
+quantile_error_mcs_matrix <- quantile_error_mcs_summary %>%
+  # Shorten the model names
+  mutate(Included_Models = shorten_names(Included_Models)) %>%
+  # Select these columns
+  select(Horizon, Quantile_Error_Label, Included_Models) %>%
+  pivot_wider(
+    # Each quantile error becomes a new column
+    names_from = Quantile_Error_Label,
+    values_from = Included_Models,
+    # Add Included_ in front of every column name
+    names_prefix = "Included_"
+  ) %>%
+  # Sort it in ascending order (H1, H2, ...)
+  arrange(as.numeric(gsub("H", "", Horizon)))
+
+# Reshape the Nemenyi result
+quantile_error_nemenyi_matrix <- quantile_error_nemenyi_summary %>%
+  # create new columns
+  mutate(
+    # Shorten the best model using shorten_names helper function
+    Clean_Best = shorten_names(Best_Model),
+    # Shortens the model names that performed statistically equal to the best model
+    Clean_Non_Diff = shorten_names(Models_Not_Significantly_Different_From_Best),
+    # Rounds the best model's average rank score to 2 decimal places
+    Rank_Formatted = round(Best_Mean_Rank, 2),
+    Nemenyi_Result = if_else(
+      # If no other model tied with the best, displays the best model and its rank
+      N_Not_Significantly_Different == 1,
+      paste0(Clean_Best, " (", Rank_Formatted, ")"),
+      # If other models tied with the best, add the tied models in brackets
+      paste0(Clean_Best, " (", Rank_Formatted, ") [Equal: ", Clean_Non_Diff, "]")
+    )
+  ) %>%
+  # Select these columns
+  select(Horizon, Quantile_Error_Label, Nemenyi_Result) %>%
+  pivot_wider(
+    # Each quantile error become new column
+    names_from = Quantile_Error_Label,
+    values_from = Nemenyi_Result,
+    # Add Nemenyi_ in front of every column name
+    names_prefix = "Nemenyi_"
+  ) %>%
+  # Sort it in ascending order (H1, H2, ...)
+  arrange(as.numeric(gsub("H", "", Horizon)))
+
+# Export MCS result into csv file
+write.csv(
+  quantile_error_mcs_matrix,
+  file.path("results", "quantile_error_mcs_summary_by_horizon.csv"),
+  row.names = FALSE
+)
+
+# Export Nemenyi result into csv file
+write.csv(
+  quantile_error_nemenyi_matrix,
+  file.path("results", "quantile_error_nemenyi_summary_by_horizon.csv"),
+  row.names = FALSE
+)
+```
+
+## Omega Sensitivity Tests
+```{r cache=TRUE, eval=FALSE}
+# Load the omega sensitivity loss evaluation
+omega_sensitivity_losses <- readRDS(
+  file.path("data", "omega_sensitivity_losses.rds")
+)
+
+# Extracts the target forecast horizons
+omega_horizons <- omega_sensitivity_losses$settings$horizons
+
+# Copies over the experimental settings from losses and create an empty result list to store outcome
+omega_sensitivity_tests <- list(
+  settings = omega_sensitivity_losses$settings,
+  results = list()
+)
+
+# Create 2 empty list to collect the output result
+omega_mcs_tables <- list()
+omega_nemenyi_tables <- list()
+
+for (omega_key in names(omega_sensitivity_losses$results)) {
+  # Extracts the loss dataset
+  omega_item <- omega_sensitivity_losses$results[[omega_key]]
+  tmp_loss_results <- omega_item$loss_results
+
+  # Run MCS test 
+  tmp_mcs <- run_mcs_all_horizons(
+    horizons = omega_horizons,
+    loss_long = tmp_loss_results$loss_all_models_valid,
+    alpha_mcs = 0.05,
+    B = 5000,
+    statistic = "Tmax",
+    seed = 123
+  )
+
+  # Run Nemenyi test 
+  tmp_nemenyi <- run_nemenyi_all_horizons(
+    horizons = omega_horizons,
+    loss_long = tmp_loss_results$loss_all_models_valid,
+    conf.level = 0.95,
+    plottype = "none"
+  )
+
+  # Store the omega multiplier, exact omega value, mcs and nemenyi output in the master result list
+  omega_sensitivity_tests$results[[omega_key]] <- list(
+    omega_multiplier = omega_item$omega_multiplier,
+    omega = omega_item$omega,
+    mcs = tmp_mcs,
+    nemenyi = tmp_nemenyi
+  )
+
+  # Add the omage multiplier and exact omega value to MCS summary table
+  omega_mcs_tables[[omega_key]] <- tmp_mcs$Included_Summary %>%
+    mutate(
+      Omega_Multiplier = omega_item$omega_multiplier,
+      Omega = omega_item$omega
+    ) %>%
+    select(Omega_Multiplier, Omega, everything())
+
+  # Add the omage multiplier and exact omega value to Nemenyi summary table
+  omega_nemenyi_tables[[omega_key]] <- tmp_nemenyi$Not_Different_Summary %>%
+    mutate(
+      Omega_Multiplier = omega_item$omega_multiplier,
+      Omega = omega_item$omega
+    ) %>%
+    select(Omega_Multiplier, Omega, everything())
+
+  # Save the MCS summary in CSV file
+  write.csv(
+    omega_mcs_tables[[omega_key]],
+    file.path("results", paste0("omega_mcs_summary_", omega_key, ".csv")),
+    row.names = FALSE
+  )
+
+  # Save the Nemenyi summary in CSV file
+  write.csv(
+    omega_nemenyi_tables[[omega_key]],
+    file.path("results", paste0("omega_nemenyi_summary_", omega_key, ".csv")),
+    row.names = FALSE
+  )
+}
+
+# Stacks all scenario-specific MCS tables into a single master data frame
+omega_mcs_summary <- bind_rows(omega_mcs_tables)
+# Stacks all scenario-specific Nemenyi tables into a single master data frame
+omega_nemenyi_summary <- bind_rows(omega_nemenyi_tables)
+
+# Combines all sensitivity outputs into one single master comparison table
+omega_final_summary <- omega_sensitivity_losses$pinball_summary %>%
+  # Join the MCS result output
+  left_join(
+    omega_mcs_summary %>%
+      select(Omega_Multiplier, Omega, Horizon, Included_Models, Excluded_Models),
+    by = c("Omega_Multiplier", "Omega", "Horizon")
+  ) %>%
+  # Join the Nemenyi result output
+  left_join(
+    omega_nemenyi_summary %>%
+      select(
+        Omega_Multiplier,
+        Omega,
+        Horizon,
+        Best_Model,
+        Models_Not_Significantly_Different_From_Best,
+        Models_Significantly_Worse
+      ),
+    by = c("Omega_Multiplier", "Omega", "Horizon")
+  )
+
+# Attaches the combined MCS summary, Nemenyi summary, and consolidated final summary tables to the master list
+omega_sensitivity_tests$mcs_summary <- omega_mcs_summary
+omega_sensitivity_tests$nemenyi_summary <- omega_nemenyi_summary
+omega_sensitivity_tests$final_summary <- omega_final_summary
+
+# Save the master list into a binary file
+saveRDS(
+  omega_sensitivity_tests,
+  file.path("data", "omega_sensitivity_tests.rds")
+)
+
+# Export the MCS summary into CSV file
+write.csv(
+  omega_mcs_summary,
+  file.path("results", "omega_mcs_summary.csv"),
+  row.names = FALSE
+)
+
+# Export the Nemenyi summary into CSV file
+write.csv(
+  omega_nemenyi_summary,
+  file.path("results", "omega_nemenyi_summary.csv"),
+  row.names = FALSE
+)
+
+# Export the combined result summary into CSV file
+write.csv(
+  omega_final_summary,
+  file.path("results", "omega_final_summary.csv"),
+  row.names = FALSE
+)
+```
