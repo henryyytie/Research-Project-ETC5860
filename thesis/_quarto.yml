@@ -1,0 +1,27 @@
+project:
+  type: book
+
+book:
+  title: "Stress-Testing Nemenyi and Model Confidence Set Procedures for Value-at-Risk Forecast Evaluation"
+  author: "Henry Yik Hieng Tie"
+  chapters:
+    - index.qmd
+    - "01-introduction.qmd"
+    - "02-literature_review.qmd"
+    - "03-preliminary_analysis.qmd"
+    - "04-methodology_and_experimental_design.qmd"
+    - "05-results_and_discussion.qmd"
+    - "06-conclusion.qmd"
+    
+bibliography: thesisrefs.bib
+csl: american-statistical-association.csl
+degreetype: Master of Actuarial Studies
+submitted: 2026
+affiliation: Department of Econometrics & Business Statistics
+supervisor: "Prof. Anastasios Panagiotelis"
+
+format:
+  monashhonours-typst: default
+
+execute:
+  freeze: auto

@@ -1,0 +1,63 @@
+# Introduction {#sec-intro}
+
+## Background and motivation
+
+Financial institutions and investors are exposed to uncertainty arising from movements in asset prices, interest rates, exchange rates and other financial variables. Adverse market movements can generate substantial losses, making the measurement and management of market risk an important part of financial decision-making [@basel2019]. Effective risk measurement helps institutions quantify their exposure to potential losses and provides a basis for managing financial risk [@embrechts2004qrm].
+
+One important measure of market risk is **Value-at-Risk (VaR)**. VaR represents a quantile of the forecast loss distribution at a given confidence level over a specified time horizon. For example, a one-day 95% VaR represents a loss threshold that is expected to be exceeded on approximately 5% of trading days, provided that the underlying forecasting model is appropriately specified [@embrechts2004qrm]. By summarising downside risk through a single quantity, VaR provides a practical way of assessing potential financial losses.
+
+Forecasting VaR accurately is nevertheless challenging. Financial returns commonly exhibit features such as changing volatility, heavy tails and unusually large price movements, which can make their distribution difficult to model [@cont2001]. Different forecasting approaches attempt to capture these characteristics in different ways and may therefore generate different VaR forecasts from the same underlying return series. In practice, researchers and risk managers may consequently consider several competing models rather than relying on a single forecasting approach [@kuester2006].
+
+An important part of VaR forecast evaluation is assessing whether the forecasts provide an adequate representation of realised risk. This is commonly addressed through **backtesting**, where VaR forecasts are compared with subsequently observed returns. Backtesting provides evidence on whether a model is appropriately calibrated and whether the observed pattern of VaR violations is consistent with the intended coverage level [@kupiec1995; @christoffersen1998]. However, passing a VaR backtest does not necessarily imply that a model provides the most accurate forecasts relative to competing models. Backtesting primarily assesses model adequacy or calibration, whereas comparative forecast evaluation examines differences in predictive performance across models.
+
+This creates a distinction between two related aspects of forecast evaluation. The first concerns whether an individual VaR model produces adequately calibrated forecasts, while the second concerns whether one forecasting model performs better than another. Comparative forecast evaluation can be conducted using loss or scoring functions that assign a numerical value to forecast performance [@gneiting2011; @giacomini2005]. The resulting loss sequences can then be compared statistically to assess whether competing models differ in predictive performance.
+
+When two forecasting models are compared, pairwise procedures such as the Diebold--Mariano test and the Wilcoxon signed-rank test can be used to examine differences in forecast performance [@diebold1995; @wilcoxon1945]. However, practical forecasting studies often consider more than two candidate models. Repeated pairwise testing can become difficult to interpret and may also raise multiple-testing concerns as the number of comparisons increases [@demsar2006]. This motivates the use of procedures designed specifically for multiple-model comparison.
+
+The present thesis focuses on two such multiple-model procedures: the **Nemenyi post-hoc procedure** and the **Model Confidence Set (MCS)** [@demsar2006; @hansen2011]. These methods use different statistical approaches to the comparison problem and may therefore behave differently as the forecast-evaluation environment changes. The stress-testing framework examines how their conclusions are affected by changes in the amount of evaluation data, the magnitude of forecast error, the estimation window and the underlying volatility environment.
+
+This provides the motivation for the present research. Rather than considering only whether individual VaR models pass backtests or which forecasting model achieves the smallest observed loss, the thesis investigates how reliably statistical procedures distinguish between competing forecasting models. In particular, it stress-tests the Nemenyi and MCS procedures to assess the robustness of their conclusions under different forecast-evaluation conditions.
+
+## Research problem and gap
+
+Building on this motivation, the central problem is not only how to evaluate an individual VaR forecasting model, but how to draw reliable conclusions when several competing models are compared simultaneously. As the number of candidate models increases, separate pairwise comparisons become more difficult to interpret and may raise multiple-testing concerns [@demsar2006]. Multiple-model procedures such as the Nemenyi post-hoc test and the Model Confidence Set address this broader comparison problem using different statistical frameworks [@demsar2006; @hansen2011].
+
+The use of different statistical frameworks raises an important methodological question: how robust are the conclusions produced by these procedures when the forecast-evaluation environment changes? This thesis examines this question by varying the amount of evaluation data, the magnitude of forecast error, the estimation window and the underlying volatility process.
+
+The research problem addressed in this thesis is therefore not simply which VaR forecasting model performs best, but **how reliably the Nemenyi and MCS procedures distinguish between competing models under different forecast-evaluation conditions**.
+
+The corresponding research gap is methodological. Existing VaR forecast-evaluation studies have used statistical comparison procedures to identify superior models or sets of models [@bernardi2016]. However, there remains scope to examine more directly how robust the conclusions of these procedures are when key features of the VaR evaluation environment are systematically varied. This thesis addresses that gap by stress-testing the Nemenyi and MCS procedures within a controlled VaR forecasting framework.
+
+## Research question and objectives
+
+The main research question of this thesis is:
+
+**How reliably do the Nemenyi and Model Confidence Set procedures distinguish between competing Value-at-Risk forecasting models under different forecast-evaluation conditions?**
+
+To address this question, the thesis has the following objectives:
+
+1. To establish a controlled VaR forecasting framework for comparing competing GARCH-type and historical simulation models.
+
+2. To evaluate VaR forecasts using pinball loss and empirical violation rates.
+
+3. To apply the Nemenyi post-hoc procedure and the Model Confidence Set procedure to a multiple-model quantile forecast comparison problem.
+
+4. To stress-test the Nemenyi and MCS procedures by varying the evaluation sample size, the magnitude of quantile forecast error, the rolling estimation-window length, and the underlying volatility environment.
+
+5. To assess how consistently and reliably each procedure distinguishes between competing models, including its ability to identify the oracle model across different stress-test settings.
+
+6. To compare the conclusions produced by the Nemenyi and MCS procedures and identify conditions under which their results agree or diverge.
+
+These objectives provide the basis for the empirical and methodological analysis developed in the later chapters of the thesis.
+
+## Research contribution
+
+The main contribution of this thesis is methodological. Rather than focusing only on which VaR forecasting model performs best, the study examines the **reliability of the statistical procedures used to compare competing models**. By stress-testing the Nemenyi post-hoc procedure and the Model Confidence Set under controlled changes in the forecast-evaluation environment, the thesis provides evidence on how sensitive their conclusions are to different evaluation settings.
+
+A further contribution is the direct comparison of two multiple-model procedures that use different statistical frameworks. Applying Nemenyi and MCS to the same VaR forecasting problem allows their behaviour to be compared consistently, particularly in terms of their ability to distinguish between competing models and identify the oracle model.
+
+More broadly, the findings may help researchers and practitioners better understand when conclusions from multiple-model comparison procedures are robust and when they should be interpreted with greater caution. The contribution of the thesis therefore lies not in proposing a new VaR forecasting model, but in improving understanding of the statistical tools used to evaluate and compare existing models.
+
+## Thesis structure
+
+The remainder of this thesis is organised as follows. Chapter 2 reviews the literature on Value-at-Risk forecasting and forecast evaluation, including VaR backtesting, quantile loss, pairwise forecast comparison and multiple-model comparison, with particular attention to the Nemenyi post-hoc procedure and the Model Confidence Set. Chapter 3 presents the preliminary analysis and examines the characteristics of financial returns, candidate VaR forecasting models and their initial forecast behaviour, providing empirical motivation for the experimental framework. Chapter 4 presents the methodology and experimental design, including the oracle GJR-GARCH data-generating process, competing VaR forecasting models, rolling estimation and forecasting procedures, forecast-loss calculation, and the construction of the stress-test settings. Chapter 5 presents and interprets the simulation results, examining how the Nemenyi and MCS procedures behave across different evaluation conditions and relating the findings to the existing literature. Finally, Chapter 6 summarises the main findings and contributions, answers the research question, discusses the limitations of the study and identifies directions for future research.
