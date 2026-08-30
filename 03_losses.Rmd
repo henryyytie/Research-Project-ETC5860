@@ -63,8 +63,8 @@ violation_summary_wide
 
 # Verify every model has an identical number of valid, non-missing loss evaluations across all horizons
 print(table(
-  loss_results$loss_all_models_valid$Model,
-  loss_results$loss_all_models_valid$Horizon
+  loss_results$loss_all_models_common$Model,
+  loss_results$loss_all_models_common$Horizon
 ))
 ```
 
@@ -87,13 +87,6 @@ write.csv(
   file.path("results", "violation_summary_wide.csv"),
   row.names = FALSE
 )
-
-# Exports the detailed, observation-by-observation loss dataset across all models and horizons into CSV spreadsheet
-write.csv(
-  loss_results$loss_all_models_valid,
-  file.path("results", "loss_all_models_valid.csv"),
-  row.names = FALSE
-)
 ```
 
 ## Evaluation Sample Size Sensitivity Losses
@@ -101,8 +94,10 @@ write.csv(
 # Keep initial_window fixed at 200, then truncate the existing out-of-sample losses.
 # This isolates the effect of using fewer evaluation observations.
 evaluation_sizes <- c(200, 400, 600)
-evaluation_sample_from <- "start"
+# Specifies that data truncation uses the latest complete evaluation observations
+evaluation_sample_from <- "end"
 
+# Create a master list to store the configuration setting and output result
 evaluation_sample_size_losses <- list(
   settings = list(
     evaluation_sizes = evaluation_sizes,
@@ -114,22 +109,27 @@ evaluation_sample_size_losses <- list(
   results = list()
 )
 
+# Creates an empty list to collect long-format and wide format pinball summary tables for each evaluation size
 evaluation_pinball_tables <- list()
 evaluation_pinball_wide_tables <- list()
 
+# Loop through each evaluation size
 for (n_eval in evaluation_sizes) {
+  # Generates a standard string key for list indexing
   eval_key <- paste0("n_eval_", n_eval)
 
-  # Select the first n_eval complete loss observations for each forecast horizon.
+  
+  # Slice the common loss dataset and keep the latest n_eval complete observations
   tmp_loss_long <- truncate_loss_long_by_evaluation_size(
-    loss_long = loss_results$loss_all_models_valid,
+    loss_long = loss_results$loss_all_models_common,
     evaluation_size = n_eval,
-    horizons = horizons,
-    from = evaluation_sample_from
+    horizons = horizons
   )
 
+  # Recalculates mean pinball loss summaries (both long and wide formats) on the truncated loss dataset
   tmp_pinball <- summarise_loss_long_pinball(tmp_loss_long)
 
+  # Save the output result into the master list
   evaluation_sample_size_losses$results[[eval_key]] <- list(
     evaluation_size = n_eval,
     evaluation_sample_from = evaluation_sample_from,
@@ -138,6 +138,7 @@ for (n_eval in evaluation_sizes) {
     pinball_summary_wide = tmp_pinball$pinball_summary_wide
   )
 
+  # Format the long pinball table by adding evaluation sample and evaluation size
   evaluation_pinball_tables[[eval_key]] <- tmp_pinball$pinball_summary %>%
     mutate(
       Evaluation_Sample = eval_key,
@@ -145,6 +146,7 @@ for (n_eval in evaluation_sizes) {
     ) %>%
     select(Evaluation_Sample, Evaluation_Size, Horizon, Model, N_Forecasts, Mean_Pinball_Loss)
 
+  # Format the wide pinball table by adding evaluation sample and evaluation size
   evaluation_pinball_wide_tables[[eval_key]] <- tmp_pinball$pinball_summary_wide %>%
     mutate(
       Evaluation_Sample = eval_key,
@@ -153,26 +155,24 @@ for (n_eval in evaluation_sizes) {
     select(Evaluation_Sample, Evaluation_Size, Horizon, everything())
 }
 
+# Stack the table into single data frame
 evaluation_pinball_summary <- bind_rows(evaluation_pinball_tables) %>%
   arrange(Evaluation_Size, as.numeric(gsub("H", "", Horizon)), Model)
 
 evaluation_pinball_summary_wide <- bind_rows(evaluation_pinball_wide_tables) %>%
   arrange(Evaluation_Size, as.numeric(gsub("H", "", Horizon)))
 
+# Attaches the combined summary table to the master list structure
 evaluation_sample_size_losses$pinball_summary <- evaluation_pinball_summary
 evaluation_sample_size_losses$pinball_summary_wide <- evaluation_pinball_summary_wide
 
+# Saves the complete sensitivity analysis list object to disk
 saveRDS(
   evaluation_sample_size_losses,
   file.path("data", "evaluation_sample_size_losses.rds")
 )
 
-write.csv(
-  evaluation_pinball_summary,
-  file.path("results", "evaluation_sample_size_pinball_summary.csv"),
-  row.names = FALSE
-)
-
+# Exports the combined wide summary table to a CSV file
 write.csv(
   evaluation_pinball_summary_wide,
   file.path("results", "evaluation_sample_size_pinball_summary_by_horizon.csv"),
@@ -187,107 +187,37 @@ rolling_window_sensitivity_forecasts <- readRDS(
   file.path("data", "rolling_window_sensitivity_forecasts.rds")
 )
 
-rolling_window_sensitivity_losses <- list(
+# First compute losses for each rolling-window setting.
+rolling_window_raw_losses <- list(
   settings = rolling_window_sensitivity_forecasts$settings,
-  results = list()
+  results = lapply(names(rolling_window_sensitivity_forecasts$results), function(rolling_window_key) {
+    rolling_window_item <- rolling_window_sensitivity_forecasts$results[[rolling_window_key]]
+
+    list(
+      rolling_window_size = rolling_window_item$rolling_window_size,
+      loss_results = compute_all_losses(
+        model_evals = rolling_window_item$model_evals,
+        actual_returns = sim_returns,
+        alpha = alpha,
+        horizons = horizons
+      )
+    )
+  })
 )
 
-rolling_window_pinball_tables <- list()
-rolling_window_pinball_wide_tables <- list()
-rolling_window_loss_count_tables <- list()
+names(rolling_window_raw_losses$results) <- names(rolling_window_sensitivity_forecasts$results)
 
-for (rolling_window_key in names(rolling_window_sensitivity_forecasts$results)) {
-  rolling_window_item <- rolling_window_sensitivity_forecasts$results[[rolling_window_key]]
-
-  tmp_loss_results <- compute_all_losses(
-    model_evals = rolling_window_item$model_evals,
-    actual_returns = sim_returns,
-    alpha = alpha,
-    horizons = horizons
-  )
-
-  tmp_loss_counts <- tmp_loss_results$loss_all_models_valid %>%
-    count(Model, Horizon, name = "N_Forecasts")
-
-  rolling_window_sensitivity_losses$results[[rolling_window_key]] <- list(
-    rolling_window_size = rolling_window_item$rolling_window_size,
-    loss_results = tmp_loss_results,
-    loss_counts = tmp_loss_counts
-  )
-
-  rolling_window_pinball_tables[[rolling_window_key]] <- tmp_loss_results$pinball_summary %>%
-    left_join(tmp_loss_counts, by = c("Model", "Horizon")) %>%
-    mutate(
-      Rolling_Window_Setting = rolling_window_key,
-      Rolling_Window_Size = rolling_window_item$rolling_window_size
-    ) %>%
-    select(Rolling_Window_Setting, Rolling_Window_Size, Horizon, Model, N_Forecasts, Mean_Pinball_Loss)
-
-  rolling_window_pinball_wide_tables[[rolling_window_key]] <- tmp_loss_results$pinball_summary_wide %>%
-    mutate(
-      Rolling_Window_Setting = rolling_window_key,
-      Rolling_Window_Size = rolling_window_item$rolling_window_size
-    ) %>%
-    select(Rolling_Window_Setting, Rolling_Window_Size, Horizon, everything())
-
-  rolling_window_loss_count_tables[[rolling_window_key]] <- tmp_loss_counts %>%
-    mutate(
-      Rolling_Window_Setting = rolling_window_key,
-      Rolling_Window_Size = rolling_window_item$rolling_window_size
-    ) %>%
-    select(Rolling_Window_Setting, Rolling_Window_Size, Horizon, Model, N_Forecasts)
-}
-
-rolling_window_pinball_summary <- bind_rows(rolling_window_pinball_tables) %>%
-  arrange(Rolling_Window_Size, as.numeric(gsub("H", "", Horizon)), Model)
-
-rolling_window_pinball_summary_wide <- bind_rows(rolling_window_pinball_wide_tables) %>%
-  arrange(Rolling_Window_Size, as.numeric(gsub("H", "", Horizon)))
-
-rolling_window_loss_counts <- bind_rows(rolling_window_loss_count_tables) %>%
-  arrange(Rolling_Window_Size, as.numeric(gsub("H", "", Horizon)), Model)
-
-rolling_window_sensitivity_losses$pinball_summary <- rolling_window_pinball_summary
-rolling_window_sensitivity_losses$pinball_summary_wide <- rolling_window_pinball_summary_wide
-rolling_window_sensitivity_losses$loss_counts <- rolling_window_loss_counts
-
-saveRDS(
-  rolling_window_sensitivity_losses,
-  file.path("data", "rolling_window_sensitivity_losses.rds")
-)
-
-write.csv(
-  rolling_window_pinball_summary,
-  file.path("results", "rolling_window_pinball_summary.csv"),
-  row.names = FALSE
-)
-
-write.csv(
-  rolling_window_pinball_summary_wide,
-  file.path("results", "rolling_window_pinball_summary_by_horizon.csv"),
-  row.names = FALSE
-)
-
-write.csv(
-  rolling_window_loss_counts,
-  file.path("results", "rolling_window_loss_counts.csv"),
-  row.names = FALSE
-)
-```
-
-## Rolling Window Common Sample Losses
-```{r}
-# For a clean comparison across rolling-window sizes, keep only forecast times
-# where every rolling-window setting and every model has a valid loss.
+# Keep only forecast times where every rolling-window setting and every model has valid loss.
 rolling_window_common_samples <- build_common_complete_case_loss_samples(
-  loss_results_by_setting = rolling_window_sensitivity_losses$results,
+  loss_results_by_setting = rolling_window_raw_losses$results,
   horizons = horizons,
-  setting_size_name = "rolling_window_size"
+  setting_value_name = "rolling_window_size"
 )
 
-rolling_window_common_sample_losses <- list(
+# Store the common-sample rolling-window sensitivity result.
+rolling_window_sensitivity_losses <- list(
   settings = c(
-    rolling_window_sensitivity_losses$settings,
+    rolling_window_raw_losses$settings,
     list(
       common_complete_case = TRUE,
       common_sample_rule = paste(
@@ -298,32 +228,33 @@ rolling_window_common_sample_losses <- list(
   ),
   common_times = rolling_window_common_samples$common_times,
   common_counts = rolling_window_common_samples$common_counts,
+  loss_counts = rolling_window_common_samples$setting_counts,
   results = list()
 )
 
-rolling_window_common_pinball_tables <- list()
-rolling_window_common_pinball_wide_tables <- list()
+rolling_window_pinball_tables <- list()
+rolling_window_pinball_wide_tables <- list()
 
-for (rolling_window_key in names(rolling_window_sensitivity_losses$results)) {
-  rolling_window_item <- rolling_window_sensitivity_losses$results[[rolling_window_key]]
+for (rolling_window_key in names(rolling_window_raw_losses$results)) {
+  rolling_window_item <- rolling_window_raw_losses$results[[rolling_window_key]]
   tmp_loss_long <- rolling_window_common_samples$loss_long_by_setting[[rolling_window_key]]
   tmp_pinball <- summarise_loss_long_pinball(tmp_loss_long)
 
-  rolling_window_common_sample_losses$results[[rolling_window_key]] <- list(
+  rolling_window_sensitivity_losses$results[[rolling_window_key]] <- list(
     rolling_window_size = rolling_window_item$rolling_window_size,
     loss_long = tmp_loss_long,
     pinball_summary = tmp_pinball$pinball_summary,
     pinball_summary_wide = tmp_pinball$pinball_summary_wide
   )
 
-  rolling_window_common_pinball_tables[[rolling_window_key]] <- tmp_pinball$pinball_summary %>%
+  rolling_window_pinball_tables[[rolling_window_key]] <- tmp_pinball$pinball_summary %>%
     mutate(
       Rolling_Window_Setting = rolling_window_key,
       Rolling_Window_Size = rolling_window_item$rolling_window_size
     ) %>%
     select(Rolling_Window_Setting, Rolling_Window_Size, Horizon, Model, N_Forecasts, Mean_Pinball_Loss)
 
-  rolling_window_common_pinball_wide_tables[[rolling_window_key]] <- tmp_pinball$pinball_summary_wide %>%
+  rolling_window_pinball_wide_tables[[rolling_window_key]] <- tmp_pinball$pinball_summary_wide %>%
     mutate(
       Rolling_Window_Setting = rolling_window_key,
       Rolling_Window_Size = rolling_window_item$rolling_window_size
@@ -331,42 +262,29 @@ for (rolling_window_key in names(rolling_window_sensitivity_losses$results)) {
     select(Rolling_Window_Setting, Rolling_Window_Size, Horizon, everything())
 }
 
-rolling_window_common_pinball_summary <- bind_rows(rolling_window_common_pinball_tables) %>%
+rolling_window_pinball_summary <- bind_rows(rolling_window_pinball_tables) %>%
   arrange(Rolling_Window_Size, as.numeric(gsub("H", "", Horizon)), Model)
 
-rolling_window_common_pinball_summary_wide <- bind_rows(rolling_window_common_pinball_wide_tables) %>%
+rolling_window_pinball_summary_wide <- bind_rows(rolling_window_pinball_wide_tables) %>%
   arrange(Rolling_Window_Size, as.numeric(gsub("H", "", Horizon)))
 
-rolling_window_common_sample_losses$pinball_summary <- rolling_window_common_pinball_summary
-rolling_window_common_sample_losses$pinball_summary_wide <- rolling_window_common_pinball_summary_wide
-rolling_window_common_sample_losses$loss_counts <- rolling_window_common_samples$setting_counts
+rolling_window_sensitivity_losses$pinball_summary <- rolling_window_pinball_summary
+rolling_window_sensitivity_losses$pinball_summary_wide <- rolling_window_pinball_summary_wide
 
 saveRDS(
-  rolling_window_common_sample_losses,
-  file.path("data", "rolling_window_common_sample_losses.rds")
+  rolling_window_sensitivity_losses,
+  file.path("data", "rolling_window_sensitivity_losses.rds")
 )
 
 write.csv(
-  rolling_window_common_pinball_summary,
-  file.path("results", "rolling_window_common_sample_pinball_summary.csv"),
+  rolling_window_pinball_summary_wide,
+  file.path("results", "rolling_window_pinball_summary_by_horizon.csv"),
   row.names = FALSE
 )
 
 write.csv(
-  rolling_window_common_pinball_summary_wide,
-  file.path("results", "rolling_window_common_sample_pinball_summary_by_horizon.csv"),
-  row.names = FALSE
-)
-
-write.csv(
-  rolling_window_common_samples$common_counts,
-  file.path("results", "rolling_window_common_sample_counts.csv"),
-  row.names = FALSE
-)
-
-write.csv(
-  rolling_window_common_samples$setting_counts,
-  file.path("results", "rolling_window_common_sample_loss_counts.csv"),
+  rolling_window_sensitivity_losses$loss_counts,
+  file.path("results", "rolling_window_loss_counts.csv"),
   row.names = FALSE
 )
 ```
@@ -517,6 +435,7 @@ for (omega_key in names(omega_sensitivity_forecasts$results)) {
     select(Omega_Multiplier, Omega, Horizon, everything())
 
   # Export the pinball summary into CSV spreadsheet 
+  # Consider delete this code
   write.csv(
     omega_pinball_tables[[omega_key]],
     file.path("results", paste0("omega_pinball_summary_", omega_key, ".csv")),

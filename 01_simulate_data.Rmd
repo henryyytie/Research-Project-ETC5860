@@ -5,7 +5,7 @@ output: html_document
 ---
 
 ```{r setup, include=FALSE}
-knitr::opts_chunk$set(echo = TRUE, warning = FALSE, message = FALSE)
+knitr::opts_chunk$set(echo = FALSE, warning = FALSE, message = FALSE)
 source(file.path("R", "helpers.R"))
 # Calls the custom package manager function created earlier to check for and load seven research packages
 load_research_packages(c(
@@ -40,7 +40,7 @@ The current full Rmd simulates from a GJR-GARCH model whose parameters are first
 sp500_returns <- get_sp500_returns(from = sp500_from, to = sp500_to)
 # Define GJRGarch specification
 gjrgarch_spec <- make_garch_spec("gjrGARCH")
-# fit the GJR-GARCH specification to the SP500 returns data
+# Fit the GJR-GARCH specification to the SP500 returns data
 gjrgarch_fit <- fit_garch_model(gjrgarch_spec, sp500_returns)
 
 # Extracts the estimated parameter values
@@ -53,11 +53,11 @@ oracle_params
 
 ```{r}
 # Create a GJRGARCH model specification with fixed parameter from the real SP500 return data
-sim_spec <- make_garch_spec("gjrGARCH", fixed.pars = as.list(oracle_params))
+oracle_sim_spec <- make_garch_spec("gjrGARCH", fixed.pars = as.list(oracle_params))
 
 # Run the simulation
 simulated_path <- simulate_gjrgarch_path(
-  sim_spec = sim_spec,
+  sim_spec = oracle_sim_spec,
   n.sim = n_sim,
   n.start = n_burn_in,
   seed = simulation_seed
@@ -121,7 +121,7 @@ sim_data <- list(
   sp500_returns = sp500_returns,
   gjrgarch_fit = gjrgarch_fit,
   oracle_params = oracle_params,
-  sim_spec = sim_spec,
+  oracle_sim_spec = oracle_sim_spec,
   model_specs = model_specs,
   sim_returns = sim_returns,
   sim_sigma = sim_sigma,
