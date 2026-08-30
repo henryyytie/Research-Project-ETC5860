@@ -34,14 +34,14 @@ initial_window <- 200
 horizons <- 1:20
 ```
 
-## Baseline Models Without Oracle Perturbation
+## 5 Benchmark Models 
 
 ```{r}
 model_settings <- list(
   # Creates the baseline Oracle GJR-GARCH model configuration
   Oracle_GJRGARCH = list(
     method = "garch",
-    spec = sim_data$sim_spec,
+    spec = sim_data$oracle_sim_spec,
     quantile_error = 0
   ),
   # Creates a Standard GARCH (sGARCH) model configuration
@@ -74,7 +74,7 @@ model_settings <- list(
 ## Run Expanding-Window Forecasts
 
 ```{r cache=FALSE}
-# Run rolling out-of-sample risk forecasts for every model
+# Run expanding window forecasts for every model
 model_evals <- run_forecast_benchmark(
   model_settings = model_settings,
   actual_returns = sim_returns,
@@ -91,9 +91,13 @@ model_evals$Oracle_GJRGARCH$sigma_df |> tail()
 model_evals$Oracle_GJRGARCH$quantile_df |> tail()
 model_evals$HS$quantile_df |> tail()
 
+# Loops through each model in "model_evals"
+# Stack ALL model into one table
 forecast_counts <- dplyr::bind_rows(lapply(model_evals, function(x) {
   tibble::tibble(
+    # Extract the model name
     Model = x$model_name,
+    # Extract the number of valid quantile forecast
     N_Quantile_Forecasts = sum(!is.na(x$quantile_mat))
   )
 }))
@@ -107,36 +111,37 @@ forecast_counts
 ```{r}
 # Combine the complete forecast outputs (model_evals), configuration parameters (model_settings), risk significance level (alpha), rolling window length (initial_window), and forecast horizons (horizons) from 6 different model together into a single structured list
 forecast_results <- list(
+  # Model evaluation
   model_evals = model_evals,
+  # Model setting
   model_settings = model_settings,
+  # Alpha value 
   alpha = alpha,
+  # Initial window size
   initial_window = initial_window,
+  # Forecast horizons
   horizons = horizons
 )
-
 # Save the entire list object in rds
 saveRDS(forecast_results, file.path("data", "forecast_results.rds"))
-forecast_results
 
-# Loops through every evaluated model in model_evals using lapply() and extracts its individual volatility forecast table
+# Loops through every model in model_evals and extracts the volatility forecast table
 sigma_forecast_tables <- lapply(model_evals, `[[`, "sigma_df")
-sigma_forecast_tables
-# Loops through every evaluated model in model_evals and extracts its Value-at-Risk quantile forecast table
+# Loops through every model in model_evals and extracts the Value-at-Risk quantile forecast table
 quantile_forecast_tables <- lapply(model_evals, `[[`, "quantile_df")
-quantile_forecast_tables
-
 # Saves the extracted forecast collections into dedicated binary files
 saveRDS(sigma_forecast_tables, file.path("data", "sigma_forecast_tables.rds"))
 saveRDS(quantile_forecast_tables, file.path("data", "quantile_forecast_tables.rds"))
-
 ```
 
 ## Rolling Window Size Sensitivity Forecasts
 ```{r cache=FALSE}
-# Keep the evaluation period fixed by keeping initial_window = 200.
-# Only the amount of recent training data used at each forecast origin changes.
-rolling_window_values <- c(200, 150, 100, 50)
+# Keep the evaluation period fixed by keeping initial_window = 200
+# Only the amount of recent training data used at each forecast origin changes
+# Defines a vector of different rolling window sizes to test
+rolling_window_values <- c(200, 175, 150, 125, 100, 75, 50)
 
+# Create a master list
 rolling_window_sensitivity_forecasts <- list(
   settings = list(
     rolling_window_values = rolling_window_values,
@@ -146,14 +151,18 @@ rolling_window_sensitivity_forecasts <- list(
     window_type = "rolling",
     included_models = names(model_settings)
   ),
+  # An empty list to store result later 
   results = list()
 )
 
+# Creates an empty list to store forecast verification count tables 
 rolling_window_forecast_count_tables <- list()
 
 for (rolling_window_size in rolling_window_values) {
+  # Obtain the rolling window label key (Eg. rolling_window_200)
   rolling_window_key <- paste0("rolling_window_", rolling_window_size)
 
+  # Obtain rolling window forecast 
   rolling_model_evals <- run_forecast_benchmark(
     model_settings = model_settings,
     actual_returns = sim_returns,
@@ -164,40 +173,57 @@ for (rolling_window_size in rolling_window_values) {
     rolling_window = rolling_window_size
   )
 
+  # Stores the current window size and forecast results in the main output list
   rolling_window_sensitivity_forecasts$results[[rolling_window_key]] <- list(
     rolling_window_size = rolling_window_size,
     model_evals = rolling_model_evals
   )
 
+  # Constructs a detailed count table tracking non-missing predictions for the current window size
   rolling_window_forecast_count_tables[[rolling_window_key]] <- bind_rows(lapply(
     rolling_model_evals,
+    # x is the model forecast result (Eg rolling_model_evals$Oracle_GJRGARCH, rolling_model_evals$sGARCH)
     function(x) {
       tibble(
         Rolling_Window_Setting = rolling_window_key,
         Rolling_Window_Size = rolling_window_size,
         Model = x$model_name,
         Horizon = paste0("H", horizons),
+        # The number of valid quantile forecast for each horizons
         N_Quantile_Forecasts = as.integer(colSums(!is.na(x$quantile_mat)))
       )
     }
   ))
 }
 
+# Combine all the forecast count into a big table 
 rolling_window_forecast_counts <- bind_rows(rolling_window_forecast_count_tables) %>%
+  # Sort the table according to window size, model, then horizons
   arrange(Rolling_Window_Size, Model, as.numeric(gsub("H", "", Horizon)))
 
+# Adds the forecast count table into the main master list
 rolling_window_sensitivity_forecasts$forecast_counts <- rolling_window_forecast_counts
 
+# Save the object as binary file (master object contains: - rolling-window settings, forecast results for each rolling-window size, forecast count diagnostics)
 saveRDS(
   rolling_window_sensitivity_forecasts,
   file.path("data", "rolling_window_sensitivity_forecasts.rds")
 )
 
-write.csv(
-  rolling_window_forecast_counts,
-  file.path("results", "rolling_window_forecast_counts.csv"),
-  row.names = FALSE
-)
+# Check forecast table
+rw_forecasts <- readRDS(file.path("data", "rolling_window_sensitivity_forecasts.rds"))
+
+rw_forecasts$forecast_counts
+names(rw_forecasts$results)
+names(rw_forecasts$results$rolling_window_50$model_evals)
+
+rw_forecasts$results$rolling_window_50$model_evals$sGARCH$quantile_df |> tail()
+rw_forecasts$results$rolling_window_100$model_evals$sGARCH$quantile_df |> tail()
+
+# Summarises total valid quantile forecasts by model
+rolling_window_sensitivity_forecasts$forecast_counts |>
+  group_by(Model) |>
+  summarise(Total = sum(N_Quantile_Forecasts))
 ```
 
 ## Quantile Error Sensitivity Forecasts
@@ -232,10 +258,12 @@ if (length(quantile_error_values) == 0) {
 
 # Initializes a list to package all configurations and results into one structured object.
 # Create a main list object 
+# Creates a master list to store the whole quantile error sensitivity experiment with "setting" and "results"
 quantile_error_sensitivity_forecasts <- list(
   settings = list(
     # Stores the quantile error value
     quantile_error_values = quantile_error_values,
+    # Creates clean list names for each quantile error (Eg. -0.01 become qerr_minus_0_01)
     quantile_error_keys = vapply(
       # Loop through each value and generate text key
       quantile_error_values,
@@ -243,7 +271,7 @@ quantile_error_sensitivity_forecasts <- list(
       # Ensure it return safely as a vector of the text string
       character(1)
     ),
-    # Convert to clear labelling
+    # Convert to clear labelling (Eg. -0.01 become QE = -0.01)
     quantile_error_labels = vapply(
       quantile_error_values,
       make_quantile_error_label,
@@ -253,15 +281,16 @@ quantile_error_sensitivity_forecasts <- list(
     horizons = horizons,
     initial_window = initial_window,
     included_models = c(
-      # Combines all forecasting model identifiers into a single vector as well as perturbed oracle model
+      # Records perturbed models + 5 benchmark model in this experiment
       "Oracle_GJRGARCH_Perturbed",
       names(model_settings)
     )
   ),
+  # Create an empty list to store the output forecast value
   results = list()
 )
 
-# Run Forecast Simulations in a Loop
+# Loop through each quantile error value
 for (qerr in quantile_error_values) {
   # Create label / identifier
   qerr_key <- make_quantile_error_key(qerr)
@@ -271,8 +300,8 @@ for (qerr in quantile_error_values) {
   perturbed_oracle_setting <- list(
     Oracle_GJRGARCH_Perturbed = list(
       method = "garch",
-      # Apply oracle GJR Garch model specification
-      spec = sim_data$sim_spec,
+      # Apply oracle GJRGarch model specification
+      spec = sim_data$oracle_sim_spec,
       # Apply quantile error
       quantile_error = qerr
     )
@@ -296,7 +325,7 @@ for (qerr in quantile_error_values) {
   )
 }
 
-# Save Results to Disk
+# Save Results to Disk (Later can load this object and compute pinball loss, MCS, and Nemenyi results)
 saveRDS(
   quantile_error_sensitivity_forecasts,
   file.path("data", "quantile_error_sensitivity_forecasts.rds")
@@ -309,10 +338,10 @@ saveRDS(
 omega_horizons <- 1
 # scale the baseline variance constant up and down to test how model performance changes under different baseline volatility levels
 omega_multipliers <- c(0.1, 1, 10, 100, 1000, 10000)
-# Set seed to ensure reproducibility
+# Set seed = to the one in simulate_date
 omega_seed <- sim_data$settings$simulation_seed
 
-# Converts the Oracle model parameters into a standard R list so individual parameter values can be modified easily
+# Converts the Oracle model parameters into list so individual parameter values can be modified easily
 base_params <- as.list(sim_data$oracle_params)
 # Multiplies the omega value with different multipliers
 omega_values <- base_params$omega * omega_multipliers
@@ -404,8 +433,7 @@ for (j in seq_along(omega_values)) {
     actual_returns = sim_returns_omega,
     alpha = alpha,
     horizons = omega_horizons,
-    initial_window = initial_window,
-    sigma_qdist = 1
+    initial_window = initial_window
   )
 
   # Saves all inputs, generated data series, specifications, and benchmark output objects for this loop pass into the master results list
