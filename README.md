@@ -1,63 +1,231 @@
-# Research R Markdown Refactor
+# VaR Forecasting Research Workflow
 
-This folder is a cleaned version of the current `Research P V7.Rmd` workflow.
+This README is a project guide. It explains what each file does, the order to run the workflow, and the main outputs saved in the `data/` and `results/` folders.
 
-Run the files in this order:
+The project builds a controlled Value-at-Risk (VaR) forecasting experiment for comparing GARCH-type models and historical simulation. Forecast performance is evaluated using pinball loss and empirical violation rates, then compared using the Model Confidence Set (MCS) procedure and the Nemenyi post-hoc test.
+
+## Run Order
+
+Run the main workflow in this order:
 
 1. `01_simulate_data.Rmd`
 2. `02_forecasts.Rmd`
 3. `03_losses.Rmd`
 4. `04_tests.Rmd`
 
-The shared functions live in `R/helpers.R`. This keeps the Rmd files readable and avoids repeating the same expanding-window GARCH code for every model.
+The Monte Carlo experiment is separate:
 
-## What Moved Where
+5. `05_monte_carlo_oracle_inclusion.Rmd`
 
-`01_simulate_data.Rmd`
+The Monte Carlo file only needs the simulated-data setup from `01_simulate_data.Rmd`, because it generates its own simulated paths, forecasts, losses, and test results inside the Monte Carlo loop.
 
-- Uses the S&P 500 section and GJR-GARCH fit from the original file to estimate data-generating parameters.
-- Simulates the return path and saves `data/simulated_data.rds`.
-- Replaces the original simulation block around lines 1790-1910.
+## File Summary
 
-`02_forecasts.Rmd`
+### `R/helpers.R`
 
-- Runs expanding-window sigma and quantile forecasts for Oracle GJR-GARCH, sGARCH, eGARCH, gjrGARCH and historical simulation.
-- Adds rolling-window sensitivity scenarios that keep the evaluation period anchored at `initial_window = 200` while varying the rolling training window across 200, 150, 100 and 50 observations.
-- Adds separate quantile-error sensitivity scenarios where `Oracle_GJRGARCH_Perturbed` is shifted away from the oracle by values such as `-0.1`, `-0.05`, `0.05`, and `0.1`.
-- Warns and removes `Quantile_Error = 0` if it appears, because that scenario duplicates `Oracle_GJRGARCH` and makes the sensitivity test invalid.
-- Stores code-safe scenario keys such as `qerr_minus_0_10`, plus readable labels such as `QE = -0.10` for CSV summaries.
-- Saves `data/forecast_results.rds`.
-- Splits the forecasting part out of the old `compute_sim_pinball()` function.
+Contains the shared functions used across the project. This keeps the R Markdown files cleaner and avoids repeating the same forecasting, loss, and testing code.
 
-`03_losses.Rmd`
+Main responsibilities:
 
-- Computes hit matrices, loss matrices, mean pinball loss and violation rates.
-- Adds evaluation-sample-size sensitivity by keeping `initial_window = 200` fixed and truncating the existing out-of-sample loss table to 200, 400 and 600 aligned observations per horizon.
-- Computes pinball loss summaries for each rolling-window size while keeping the same evaluation period.
-- Creates a common complete-case rolling-window sample that keeps only forecast times where every rolling-window size and every model has a valid loss.
-- Computes the same loss summaries for each perturbed-oracle quantile-error scenario.
-- Saves `data/loss_results.rds` and CSV summaries in `results/`.
-- Splits the loss calculation out of the old `compute_sim_pinball()` function.
+- load required R packages;
+- create `rugarch` GARCH specifications;
+- download and transform S&P 500 returns;
+- fit GARCH models;
+- simulate GJR-GARCH paths;
+- compute standardized quantiles for VaR forecasts;
+- run GARCH and historical simulation forecasts;
+- compute hit indicators, pinball loss, and violation rates;
+- keep complete common loss samples across models;
+- truncate evaluation samples;
+- run MCS and Nemenyi tests;
+- create labels for sensitivity-analysis settings.
 
-`04_tests.Rmd`
+### `01_simulate_data.Rmd`
 
-- Runs the MCS procedure and Nemenyi test across all horizons.
-- Runs MCS and Nemenyi again for the truncated 200, 400 and 600 observation evaluation samples.
-- Runs MCS and Nemenyi again for each rolling-window size.
-- Runs MCS and Nemenyi again using the common complete-case rolling-window sample for the clean rolling-window-size comparison.
-- Runs MCS and Nemenyi again for each perturbed-oracle quantile-error scenario.
-- Saves `data/test_results.rds` and CSV summaries in `results/`.
-- Replaces the repeated horizon-specific MCS and Nemenyi chunks with reusable functions.
+Creates the simulated dataset used by the main forecasting experiment.
 
-## Suggested Cleanup Of The Original File
+What it does:
 
-Keep the current full file as an archive while you check the refactor. After the new files reproduce the results you need, move exploratory plots and explanation into your thesis/report document, and keep the four Rmd files as the reproducible pipeline.
+- loads required packages and creates project folders;
+- downloads S&P 500 data;
+- fits a GJR-GARCH model to the S&P 500 returns;
+- stores the fitted GJR-GARCH parameters as the oracle parameters;
+- creates an oracle GJR-GARCH simulation specification;
+- simulates a return path and volatility path;
+- fits candidate GARCH models to the simulated returns;
+- creates a parameter comparison table;
+- saves all important simulation objects.
 
-The most important cleanup is not just splitting by line number. The important change is separating the objects by purpose:
+Main output:
 
-- simulated data
-- forecasts
-- losses
-- statistical tests
+- `data/simulated_data.rds`
 
-Each file reads the `.rds` object from the previous file and writes one object for the next file.
+### `02_forecasts.Rmd`
+
+Generates VaR quantile forecasts and volatility forecasts.
+
+What it does:
+
+- loads `data/simulated_data.rds`;
+- defines the VaR level, initial estimation window, and forecast horizons;
+- sets up five benchmark models:
+  - `Oracle_GJRGARCH`;
+  - `sGARCH`;
+  - `eGARCH`;
+  - `gjrGARCH`;
+  - `HS`;
+- runs the main expanding-window forecast experiment;
+- checks how many valid forecasts each model produced;
+- saves the main forecast objects;
+- runs rolling-window-size sensitivity forecasts;
+- runs quantile-error sensitivity forecasts;
+- contains optional omega sensitivity forecast code.
+
+Main outputs:
+
+- `data/forecast_results.rds`
+- `data/sigma_forecast_tables.rds`
+- `data/quantile_forecast_tables.rds`
+- `data/rolling_window_sensitivity_forecasts.rds`
+- `data/quantile_error_sensitivity_forecasts.rds`
+- `data/omega_sensitivity_forecasts.rds` if the optional omega chunk is enabled
+
+Note: the omega sensitivity chunk is currently marked `eval=FALSE`, so it does not run automatically unless that setting is changed.
+
+### `03_losses.Rmd`
+
+Computes forecast evaluation losses.
+
+What it does:
+
+- loads the simulated returns and forecast results;
+- computes hit indicators for VaR violations;
+- computes pinball loss for every model, horizon, and time point;
+- applies the complete common sample filter so models are compared on the same valid forecast times;
+- computes mean pinball loss and empirical violation rates;
+- saves the main loss results;
+- creates evaluation-sample-size sensitivity losses;
+- creates rolling-window-size sensitivity losses using common complete samples across rolling-window settings and models;
+- creates quantile-error sensitivity losses;
+- contains optional omega sensitivity loss code.
+
+Main outputs:
+
+- `data/loss_results.rds`
+- `data/evaluation_sample_size_losses.rds`
+- `data/rolling_window_sensitivity_losses.rds`
+- `data/quantile_error_sensitivity_losses.rds`
+- `data/omega_sensitivity_losses.rds` if the optional omega chunk is enabled
+- `results/pinball_summary_wide.csv`
+- `results/violation_summary_wide.csv`
+- `results/evaluation_sample_size_pinball_summary_by_horizon.csv`
+- `results/rolling_window_pinball_summary_by_horizon.csv`
+- `results/rolling_window_loss_counts.csv`
+- `results/quantile_error_pinball_summary_by_horizon.csv`
+- `results/omega_pinball_summary.csv` if the optional omega chunk is enabled
+
+### `04_tests.Rmd`
+
+Runs the statistical model-comparison tests.
+
+What it does:
+
+- loads the main loss results;
+- runs MCS across the selected horizons;
+- runs the Nemenyi test across the selected horizons;
+- creates an optional Nemenyi model-comparison-with-best plot for `H1`;
+- saves the main MCS and Nemenyi test outputs;
+- runs MCS and Nemenyi for evaluation-sample-size sensitivity;
+- runs MCS and Nemenyi for rolling-window-size sensitivity;
+- runs MCS and Nemenyi for quantile-error sensitivity;
+- contains optional omega sensitivity test code.
+
+Main outputs:
+
+- `data/test_results.rds`
+- `data/evaluation_sample_size_tests.rds`
+- `data/rolling_window_sensitivity_tests.rds`
+- `data/quantile_error_sensitivity_tests.rds`
+- `data/omega_sensitivity_tests.rds` if the optional omega chunk is enabled
+- `results/mcs_included_summary.csv`
+- `results/nemenyi_not_different_summary.csv`
+- `results/evaluation_sample_size_mcs_summary_by_horizon.csv`
+- `results/evaluation_sample_size_nemenyi_summary_by_horizon.csv`
+- `results/rolling_window_mcs_summary_by_horizon.csv`
+- `results/rolling_window_nemenyi_summary_by_horizon.csv`
+- `results/quantile_error_mcs_summary_by_horizon.csv`
+- `results/quantile_error_nemenyi_summary_by_horizon.csv`
+- `results/omega_mcs_summary.csv` if the optional omega chunk is enabled
+- `results/omega_nemenyi_summary.csv` if the optional omega chunk is enabled
+
+### `05_monte_carlo_oracle_inclusion.Rmd`
+
+Runs the Monte Carlo oracle-inclusion experiment.
+
+What it does:
+
+- loads the oracle setup from `data/simulated_data.rds`;
+- simulates many independent return paths from the oracle GJR-GARCH model;
+- forecasts each simulated path using the benchmark models;
+- computes pinball losses using complete common samples across models;
+- runs MCS and Nemenyi tests for each replication;
+- records whether each method includes the oracle model;
+- records Nemenyi rank diagnostics, including rank distributions and rank-1 percentages;
+- summarizes Monte Carlo inclusion rates by model and horizon.
+
+Current key settings:
+
+- `n_monte_carlo = 100`;
+- `horizons = 1`;
+- `initial_window = 200`;
+- `window_type = "rolling"`;
+- MCS uses `alpha = 0.05`, `B = 5000`, and `statistic = "Tmax"`.
+
+Main outputs:
+
+- `data/monte_carlo_oracle_inclusion_results.rds`
+- `data/monte_carlo_simulated_paths.csv`
+- `data/monte_carlo_forecasts/`
+- `results/monte_carlo_pinball_summary_by_replication.csv`
+- `results/monte_carlo_pinball_summary_by_model_horizon.csv`
+- `results/monte_carlo_pinball_summary_by_model.csv`
+- `results/monte_carlo_nemenyi_rank_distribution_by_replication.csv`
+- `results/monte_carlo_nemenyi_rank_distribution_by_model_horizon.csv`
+- `results/monte_carlo_oracle_nemenyi_rank_distribution_by_horizon.csv`
+- `results/monte_carlo_test_inclusion_by_replication.csv`
+- `results/monte_carlo_inclusion_rates_by_model_horizon.csv`
+- `results/monte_carlo_inclusion_rates_by_model.csv`
+- `results/monte_carlo_oracle_inclusion_rates_by_horizon.csv`
+
+## Folder Summary
+
+### `data/`
+
+Stores binary `.rds` objects and some intermediate CSV files. These files are mainly used to pass objects from one R Markdown file to the next.
+
+### `results/`
+
+Stores final CSV tables that are easier to inspect, report, or include in the thesis.
+
+### `data/monte_carlo_forecasts/`
+
+Stores the forecast objects from each Monte Carlo replication when `save_replication_forecasts = TRUE`.
+
+## Important Design Notes
+
+- The main forecast experiment in `02_forecasts.Rmd` uses expanding-window forecasting by default.
+- The Monte Carlo experiment in `05_monte_carlo_oracle_inclusion.Rmd` currently uses rolling-window forecasting with a rolling window equal to `initial_window = 200`.
+- Pinball loss summaries and statistical tests use complete common loss samples, so models are compared on the same valid forecast times within each horizon.
+- Quantile-error sensitivity excludes zero quantile error because a zero perturbation duplicates the oracle model.
+- Omega sensitivity code is included but currently optional because those chunks are marked `eval=FALSE`.
+
+## Research Structure
+
+The workflow supports the following research aims:
+
+1. Establish a controlled VaR forecasting framework for comparing competing GARCH-type and historical simulation models.
+2. Evaluate VaR forecasts using pinball loss and empirical violation rates.
+3. Apply the Nemenyi post-hoc procedure and the Model Confidence Set procedure to a multiple-model quantile forecast comparison problem.
+4. Stress-test the procedures by varying evaluation sample size, quantile forecast error, estimation-window length, and the volatility environment.
+5. Assess how consistently the procedures identify superior models, especially the oracle model.
+6. Compare when the Nemenyi and MCS conclusions agree or differ.
