@@ -61,7 +61,7 @@ where $\widehat{F}_{t,m}^{-1}(\tau)$ is the empirical $\tau$-quantile calculated
 
 An important advantage of historical simulation is its simplicity. It does not require an explicit assumption about the distribution of returns and can therefore preserve characteristics observed in the data, such as skewness and heavy tails. Historical simulation can also be updated using either a rolling or an expanding estimation window as new observations become available.
 
-However, the method also has important limitations. Because the forecast is determined directly by past observations, its ability to respond to changing market conditions depends strongly on the composition and length of the estimation sample. A longer estimation window provides more observations for estimating the tail quantile but may include older observations that are less representative of current market conditions. In contrast, a shorter window may respond more quickly to recent changes but provides fewer observations for estimating an extreme quantile. These trade-offs make estimation-window selection a critical consideration in historical simulation — a challenge further compounded by the fact that standard HS treats all observations equally regardless of recency and cannot forecast losses exceeding the maximum historical loss in the sample period.
+However, the method also has important limitations. Because the forecast is determined directly by past observations, its ability to respond to changing market conditions depends strongly on the composition and length of the estimation sample. A longer estimation window provides more observations for estimating the tail quantile but may include older observations that are less representative of current market conditions. In contrast, a shorter window may respond more quickly to recent changes but provides fewer observations for estimating an extreme quantile. These trade-offs make estimation-window selection a critical consideration in historical simulation — a challenge further compounded by the fact that standard HS treats all observations equally regardless of recency and cannot extrapolate beyond the most extreme return observed in the estimation sample.
 
 ### GARCH-type models
 
@@ -173,6 +173,8 @@ Unlike EGARCH, GJR-GARCH models conditional variance directly rather than modell
 The GJR-GARCH model is useful in financial return modelling because it can capture the tendency for adverse market movements to generate stronger increases in volatility than positive movements of similar magnitude. In this thesis, GJR-GARCH is particularly important because it is used within the controlled simulation framework, with its specific parameterisation and role as the oracle data-generating process described in Chapter 4.
 
 Overall, historical simulation and GARCH-type models provide different mechanisms for generating VaR forecasts. Historical simulation relies directly on the empirical distribution of past returns, whereas GARCH-type models construct VaR forecasts through an explicit model of conditional volatility and an assumed innovation distribution. The standard GARCH, EGARCH and GJR-GARCH specifications further differ in how they represent volatility persistence and asymmetry. These differences create a useful set of competing VaR forecasts for examining the forecast-evaluation and model-comparison procedures considered in the following sections.
+
+## Evaluation of VaR forecasts
 
 ### VaR calibration and violation rates
 
