@@ -12,9 +12,9 @@ An important part of VaR forecast evaluation is assessing whether the forecasts 
 
 This creates a distinction between two related aspects of forecast evaluation. The first concerns whether an individual VaR model produces adequately calibrated forecasts, while the second concerns whether one forecasting model performs better than another. Comparative forecast evaluation can be conducted using loss or scoring functions that assign a numerical value to forecast performance [@gneiting2011; @giacomini2005]. The resulting loss sequences can then be compared statistically to assess whether competing models differ in predictive performance.
 
-When two forecasting models are compared, pairwise procedures such as the Diebold--Mariano test and the Wilcoxon signed-rank test can be used to examine differences in forecast performance [@diebold1995; @wilcoxon1945]. However, practical forecasting studies often consider more than two candidate models. Repeated pairwise testing can become difficult to interpret and may also raise multiple-testing concerns as the number of comparisons increases [@demsar2006]. This motivates the use of procedures designed specifically for multiple-model comparison.
+When two forecasting models are compared, pairwise procedures such as the Diebold-Mariano test and the Wilcoxon signed-rank test can be used to examine differences in forecast performance [@diebold1995; @wilcoxon1945]. However, practical forecasting studies often consider more than two candidate models. Repeated pairwise testing can become difficult to interpret and may also raise multiple-testing concerns as the number of comparisons increases [@demsar2006]. This motivates the use of procedures designed specifically for multiple-model comparison.
 
-The present thesis focuses on two such multiple-model procedures: the **Nemenyi post-hoc procedure** and the **Model Confidence Set (MCS)** [@demsar2006; @hansen2011]. These methods use different statistical approaches to the comparison problem and may therefore behave differently as the forecast-evaluation environment changes. The stress-testing framework examines how their conclusions are affected by changes in the amount of evaluation data, the magnitude of forecast error, the estimation window and the underlying volatility environment.
+The present thesis focuses on two such multiple-model procedures: the **Nemenyi post-hoc procedure** and the **Model Confidence Set (MCS)** [@demsar2006; @hansen2011]. These methods use different statistical approaches to the comparison problem and may therefore behave differently as the forecast-evaluation environment changes. **The stress-testing framework examines how their conclusions are affected by changes in the amount of evaluation data, the magnitude of forecast error, the estimation window and the underlying volatility environment.**
 
 This provides the motivation for the present research. Rather than considering only whether individual VaR models pass backtests or which forecasting model achieves the smallest observed loss, the thesis investigates how reliably statistical procedures distinguish between competing forecasting models. In particular, it stress-tests the Nemenyi and MCS procedures to assess the robustness of their conclusions under different forecast-evaluation conditions.
 
@@ -36,17 +36,9 @@ The main research question of this thesis is:
 
 To address this question, the thesis has the following objectives:
 
-1. To establish a controlled VaR forecasting framework for comparing competing GARCH-type and historical simulation models.
+1.  To assess how consistently and reliably each procedure distinguishes between competing models, including its ability to identify the oracle model across different stress-test settings.
 
-2. To evaluate VaR forecasts using pinball loss and empirical violation rates.
-
-3. To apply the Nemenyi post-hoc procedure and the Model Confidence Set procedure to a multiple-model quantile forecast comparison problem.
-
-4. To stress-test the Nemenyi and MCS procedures by varying the evaluation sample size, the magnitude of quantile forecast error, the rolling estimation-window length, and the underlying volatility environment.
-
-5. To assess how consistently and reliably each procedure distinguishes between competing models, including its ability to identify the oracle model across different stress-test settings.
-
-6. To compare the conclusions produced by the Nemenyi and MCS procedures and identify conditions under which their results agree or diverge.
+2.  To compare the conclusions produced by the Nemenyi and MCS procedures and identify conditions under which their results agree or diverge.
 
 These objectives provide the basis for the empirical and methodological analysis developed in the later chapters of the thesis.
 
@@ -60,4 +52,4 @@ More broadly, the findings may help researchers and practitioners better underst
 
 ## Thesis structure
 
-The remainder of this thesis is organised as follows. Chapter 2 reviews the literature on Value-at-Risk forecasting and forecast evaluation, including VaR backtesting, quantile loss, pairwise forecast comparison and multiple-model comparison, with particular attention to the Nemenyi post-hoc procedure and the Model Confidence Set. Chapter 3 presents the preliminary analysis and examines the characteristics of financial returns, candidate VaR forecasting models and their initial forecast behaviour, providing empirical motivation for the experimental framework. Chapter 4 presents the methodology and experimental design, including the oracle GJR-GARCH data-generating process, competing VaR forecasting models, rolling estimation and forecasting procedures, forecast-loss calculation, and the construction of the stress-test settings. Chapter 5 presents and interprets the simulation results, examining how the Nemenyi and MCS procedures behave across different evaluation conditions and relating the findings to the existing literature. Finally, Chapter 6 summarises the main findings and contributions, answers the research question, discusses the limitations of the study and identifies directions for future research.
+The remainder of this thesis is organised as follows. Chapter 2 reviews the literature on Value-at-Risk forecasting and forecast evaluation, including VaR backtesting, quantile loss, pairwise forecast comparison and multiple-model comparison, with particular attention to the Nemenyi post-hoc procedure and the Model Confidence Set. Chapter 3 presents the motivating example. Chapter 4 presents the methodology and experimental design, including the oracle GJR-GARCH data-generating process, competing VaR forecasting models, rolling estimation and forecasting procedures, forecast-loss calculation, and the construction of the stress-test settings. Chapter 5 presents and interprets the simulation results, examining how the Nemenyi and MCS procedures behave across different evaluation conditions and relating the findings to the existing literature. Finally, Chapter 6 summarises the main findings and contributions, answers the research question, discusses the limitations of the study and identifies directions for future research.
