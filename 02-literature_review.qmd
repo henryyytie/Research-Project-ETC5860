@@ -296,21 +296,28 @@ The Diebold-Mariano (DM) test was developed to assess whether two competing fore
 $$
 d_{ij,t}
 =
-L_{i,t}-L_{j,t}.
+L_{i,t}-L_{j,t},
+\qquad t=1,\ldots,T.
 $$
 
 Under this definition, $d_{ij,t}<0$ indicates that model $i$ has a lower loss than model $j$ at time $t$, while $d_{ij,t}>0$ indicates that model $j$ performs better.
 
-The DM test examines whether the expected loss differential is equal to zero. The null hypothesis is
+The DM test examines whether the expected loss differential between the two models is equal to zero. Let
 
 $$
-H_0:E(d_{ij,t})=0,
+\mu_{d,ij}=E(d_{ij,t}).
+$$
+
+The null hypothesis is
+
+$$
+H_0:\mu_{d,ij}=0,
 $$
 
 which represents equal predictive accuracy between the two models. A two-sided alternative is
 
 $$
-H_1:E(d_{ij,t})\neq0.
+H_1:\mu_{d,ij}\neq0.
 $$
 
 Over an evaluation sample of size $T$, the average loss differential is
@@ -350,7 +357,8 @@ The Wilcoxon signed-rank test provides a non-parametric alternative for comparin
 $$
 d_{ij,t}
 =
-L_{i,t}-L_{j,t}.
+L_{i,t}-L_{j,t},
+\qquad t=1,\ldots,T.
 $$
 
 Rather than using the raw numerical values of these differences directly, the Wilcoxon procedure ranks their absolute magnitudes. After zero differences are removed, the absolute values
@@ -505,7 +513,8 @@ where $m$ is the number of models currently under consideration. Let $L_{i,t}$ d
 $$
 d_{ij,t}
 =
-L_{i,t}-L_{j,t}.
+L_{i,t}-L_{j,t},
+\qquad t=1,\ldots,T.
 $$
 
 The corresponding average loss differential over an evaluation sample of size $T$ is
