@@ -1,0 +1,325 @@
+---
+title: "00 Motivating Example"
+author: "Henry Tie"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE, warning = FALSE, message = FALSE)
+
+source(file.path("R", "helpers.R"))
+
+load_research_packages(c(
+  "quantmod", "rugarch", "dplyr", "tidyr", "tibble", "MCS", "tsutils","katex"
+))
+
+dir.create("data", showWarnings = FALSE)
+dir.create("results", showWarnings = FALSE)
+```
+
+## Purpose
+
+This motivating example uses real S&P 500 returns to show why formal multiple-model comparison is useful in VaR forecasting. The example compares three GARCH-type models and historical simulation using pinball loss, MCS, and the Nemenyi post-hoc test.
+
+## Settings
+
+```{r}
+sp500_from <- "2024-01-01"
+sp500_to <- "2026-01-01"
+
+alpha <- 0.05
+horizons <- 1:10
+initial_window <- 200
+```
+
+## Load S&P 500 Returns
+
+```{r}
+sp500_returns <- get_sp500_returns(from = sp500_from, to = sp500_to)
+sp500_returns <- as.numeric(sp500_returns)
+
+return_summary <- tibble::tibble(
+  Start_Date = sp500_from,
+  End_Date = sp500_to,
+  N_Returns = length(sp500_returns),
+  Mean_Return = mean(sp500_returns),
+  SD_Return = sd(sp500_returns),
+  Min_Return = min(sp500_returns),
+  Max_Return = max(sp500_returns)
+)
+
+return_summary
+```
+
+## Benchmark Models
+
+```{r}
+model_settings <- list(
+  sGARCH = list(
+    method = "garch",
+    spec = make_garch_spec("sGARCH"),
+    quantile_error = 0
+  ),
+  eGARCH = list(
+    method = "garch",
+    spec = make_garch_spec("eGARCH"),
+    quantile_error = 0
+  ),
+  gjrGARCH = list(
+    method = "garch",
+    spec = make_garch_spec("gjrGARCH"),
+    quantile_error = 0
+  ),
+  HS = list(
+    method = "historical",
+    spec = NULL,
+    quantile_error = 0
+  )
+)
+
+names(model_settings)
+```
+
+## Expanding-Window Forecasts
+
+```{r cache=TRUE}
+model_evals <- run_forecast_benchmark(
+  model_settings = model_settings,
+  actual_returns = sp500_returns,
+  alpha = alpha,
+  horizons = horizons,
+  initial_window = initial_window,
+  window_type = "rolling"
+)
+```
+
+```{r}
+forecast_counts <- dplyr::bind_rows(lapply(model_evals, function(model_eval) {
+  tibble::tibble(
+    Model = model_eval$model_name,
+    Horizon = paste0("H", horizons),
+    N_Quantile_Forecasts = as.integer(colSums(!is.na(model_eval$quantile_mat)))
+  )
+})) |>
+  dplyr::arrange(Model, as.numeric(gsub("H", "", Horizon)))
+
+forecast_counts
+```
+
+## Quantile Forecasts
+
+```{r}
+quantile_forecast_preview <- dplyr::bind_rows(lapply(model_evals, function(model_eval) {
+  model_eval$quantile_df |>
+    dplyr::mutate(Model = model_eval$model_name, .before = 1) |>
+    dplyr::slice_tail(n = 5)
+}))
+
+quantile_forecast_preview
+```
+
+## Pinball Loss
+
+```{r}
+loss_results <- compute_all_losses(
+  model_evals = model_evals,
+  actual_returns = sp500_returns,
+  alpha = alpha,
+  horizons = horizons
+)
+
+pinball_summary <- loss_results$pinball_summary |>
+  dplyr::arrange(as.numeric(gsub("H", "", Horizon)), Mean_Pinball_Loss)
+
+pinball_summary_wide <- loss_results$pinball_summary_wide |>
+  dplyr::arrange(as.numeric(gsub("H", "", Horizon)))
+
+violation_summary_wide <- loss_results$violation_summary_wide |>
+  dplyr::arrange(as.numeric(gsub("H", "", Horizon)))
+
+pinball_summary
+pinball_summary_wide
+violation_summary_wide
+```
+```{r}
+pinball_long <- pinball_summary_wide |>
+  tidyr::pivot_longer(
+    cols = -Horizon,
+    names_to = "Model",
+    values_to = "Mean_Pinball_Loss"
+  )
+
+violation_long <- violation_summary_wide |>
+  tidyr::pivot_longer(
+    cols = -Horizon,
+    names_to = "Model",
+    values_to = "Violation_Rate"
+  )
+
+forecast_summary_table <- pinball_long |>
+  dplyr::left_join(
+    violation_long,
+    by = c("Horizon", "Model")
+  ) |>
+  dplyr::arrange(as.numeric(gsub("H", "", Horizon)), Model) |>
+  dplyr::select(Model, Horizon, Mean_Pinball_Loss, Violation_Rate)
+
+forecast_summary_table
+```
+
+
+## MCS Procedure
+
+```{r cache=TRUE}
+mcs_results <- run_mcs_all_horizons(
+  horizons = horizons,
+  loss_long = loss_results$loss_all_models_common,
+  alpha_mcs = 0.05,
+  B = 5000,
+  statistic = "Tmax",
+  seed = 123
+)
+
+mcs_summary <- mcs_results$Included_Summary |>
+  dplyr::arrange(as.numeric(gsub("H", "", Horizon)))
+
+mcs_summary
+```
+
+## Nemenyi Test
+
+```{r cache=TRUE}
+nemenyi_results <- run_nemenyi_all_horizons(
+  horizons = horizons,
+  loss_long = loss_results$loss_all_models_common,
+  conf.level = 0.95,
+  plottype = "none"
+)
+
+nemenyi_summary <- nemenyi_results$Not_Different_Summary |>
+  dplyr::arrange(as.numeric(gsub("H", "", Horizon)))
+
+nemenyi_rank_summary <- nemenyi_results$Rank_Summary |>
+  dplyr::arrange(as.numeric(gsub("H", "", Horizon)), Mean_Rank)
+
+nemenyi_summary
+nemenyi_rank_summary
+```
+
+## MCS And Nemenyi Comparison
+
+```{r}
+test_comparison <- mcs_summary |>
+  dplyr::select(
+    Horizon,
+    MCS_N_Forecasts = N_Forecasts,
+    MCS_N_Included = N_Included,
+    MCS_Included_Models = Included_Models,
+    MCS_Excluded_Models = Excluded_Models
+  ) |>
+  dplyr::left_join(
+    nemenyi_summary |>
+      dplyr::select(
+        Horizon,
+        Nemenyi_N_Forecasts = N_Forecasts,
+        Nemenyi_Best_Model = Best_Model,
+        Nemenyi_N_Not_Different = N_Not_Significantly_Different,
+        Nemenyi_Not_Different_Models = Models_Not_Significantly_Different_From_Best,
+        Nemenyi_Significantly_Worse = Models_Significantly_Worse
+      ),
+    by = "Horizon"
+  ) |>
+  dplyr::arrange(as.numeric(gsub("H", "", Horizon)))
+
+test_comparison
+```
+
+```{r}
+selected_test_comparison <- test_comparison |>
+  dplyr::filter(Horizon %in% c("H1", "H5", "H10")) |>
+  dplyr::mutate(
+    Horizon_Number = as.numeric(gsub("H", "", Horizon)),
+
+    # Clean model names for presentation
+    MCS_Included_Models = stringr::str_replace_all(
+      MCS_Included_Models,
+      c(
+        "sGARCH" = "GARCH",
+        "eGARCH" = "EGARCH",
+        "gjrGARCH" = "GJR-GARCH",
+        "HS" = "HS"
+      )
+    ),
+
+    Nemenyi_Best_Model = stringr::str_replace_all(
+      Nemenyi_Best_Model,
+      c(
+        "sGARCH" = "GARCH",
+        "eGARCH" = "EGARCH",
+        "gjrGARCH" = "GJR-GARCH",
+        "HS" = "HS"
+      )
+    ),
+
+    Nemenyi_Not_Different_Models = stringr::str_replace_all(
+      Nemenyi_Not_Different_Models,
+      c(
+        "sGARCH" = "GARCH",
+        "eGARCH" = "EGARCH",
+        "gjrGARCH" = "GJR-GARCH",
+        "HS" = "HS"
+      )
+    )
+  ) |>
+  dplyr::arrange(Horizon_Number) |>
+  dplyr::select(
+    Horizon,
+    N_Forecasts = MCS_N_Forecasts,
+    MCS_Included_Models,
+    Nemenyi_Best_Model,
+    Nemenyi_Not_Different_Models
+  )
+```
+
+## Save Outputs
+
+```{r}
+motivating_example_results <- list(
+  settings = list(
+    sp500_from = sp500_from,
+    sp500_to = sp500_to,
+    alpha = alpha,
+    horizons = horizons,
+    initial_window = initial_window,
+    window_type = "rolling",
+    model_names = names(model_settings)
+  ),
+  returns = sp500_returns,
+  model_settings = model_settings,
+  model_evals = model_evals,
+  loss_results = loss_results,
+  forecast_summary_table = forecast_summary_table,
+  mcs_results = mcs_results,
+  nemenyi_results = nemenyi_results,
+  test_comparison = test_comparison,
+  selected_test_comparison = selected_test_comparison
+)
+
+saveRDS(
+  motivating_example_results,
+  file.path("data", "motivating_example_results.rds")
+)
+
+write.csv(
+  pinball_summary_wide,
+  file.path("results", "motivating_example_pinball_summary.csv"),
+  row.names = FALSE
+)
+
+
+write.csv(
+  test_comparison,
+  file.path("results", "motivating_example_mcs_nemenyi_comparison.csv"),
+  row.names = FALSE
+)
+```

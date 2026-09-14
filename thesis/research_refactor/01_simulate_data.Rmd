@@ -1,0 +1,147 @@
+---
+title: "01 Simulate Dataset"
+author: "Henry Tie"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = FALSE, warning = FALSE, message = FALSE)
+source(file.path("R", "helpers.R"))
+# Calls the custom package manager function created earlier to check for and load seven research packages
+load_research_packages(c(
+  "quantmod", "rugarch", "dplyr", "tidyr", "purrr", "tibble", "zoo"
+))
+
+# Creates project folders on the computer
+dir.create("data", showWarnings = FALSE)
+dir.create("results", showWarnings = FALSE)
+```
+
+## Settings
+
+```{r}
+# Assign the start date and end date 
+sp500_from <- "2024-01-01"
+sp500_to <- "2026-01-01"
+# Assign seed for reproducibility
+simulation_seed <- 123
+# Define simulation length
+n_sim <- 1000
+# Define burn in value
+n_burn_in <- 100
+```
+
+## Empirical Parameters For The Data Generating Process
+
+The current full Rmd simulates from a GJR-GARCH model whose parameters are first estimated from S&P 500 returns.
+
+```{r}
+# Obtain the return date 
+sp500_returns <- get_sp500_returns(from = sp500_from, to = sp500_to)
+# Define GJRGarch specification
+gjrgarch_spec <- make_garch_spec("gjrGARCH")
+# Fit the GJR-GARCH specification to the SP500 returns data
+gjrgarch_fit <- fit_garch_model(gjrgarch_spec, sp500_returns)
+
+# Extracts the estimated parameter values
+# Act as the "ground truth" parameters for generating simulated return data
+oracle_params <- coef(gjrgarch_fit)
+oracle_params
+```
+
+## Simulate Return Path
+
+```{r}
+# Create a GJRGARCH model specification with fixed parameter from the real SP500 return data
+oracle_sim_spec <- make_garch_spec("gjrGARCH", fixed.pars = as.list(oracle_params))
+
+# Run the simulation
+simulated_path <- simulate_gjrgarch_path(
+  sim_spec = oracle_sim_spec,
+  n.sim = n_sim,
+  n.start = n_burn_in,
+  seed = simulation_seed
+)
+
+# Extract the simulation return and volatility
+sim_returns <- simulated_path$returns
+sim_sigma <- simulated_path$sigma
+
+head(sim_returns)
+head(sim_sigma)
+
+# Summary table for the sample mean and SD on the simulated dataset
+tibble::tibble(
+  Sample_Mean = mean(sim_returns),
+  Sample_SD = sd(sim_returns)
+)
+```
+
+## Model Specifications For Forecasting
+
+```{r}
+# List containing 3 GARCH model specification
+model_specs <- list(
+  sGARCH = make_garch_spec("sGARCH"),
+  eGARCH = make_garch_spec("eGARCH"),
+  gjrGARCH = make_garch_spec("gjrGARCH")
+)
+
+# Fit the three GARCH specifications to the return data 
+fit_sgarch <- fit_garch_model(model_specs$sGARCH, sim_returns)
+fit_egarch <- fit_garch_model(model_specs$eGARCH, sim_returns)
+fit_gjrgarch <- fit_garch_model(model_specs$gjrGARCH, sim_returns)
+
+# Creates a list gathering all four parameter sets
+param_table <- list(
+  Oracle_GJRGARCH = oracle_params,
+  sGARCH_Estimate = coef(fit_sgarch),
+  eGARCH_Estimate = coef(fit_egarch),
+  GJRGARCH_Estimate = coef(fit_gjrgarch)
+) |>
+  # loops through each model’s parameter vector
+  lapply(function(x) {
+    # creates a small table with two columns (Parameter and Value)
+    tibble::tibble(Parameter = names(x), Value = as.numeric(x))
+  }) |>
+  # Stacks all parameter tables vertically into a single combined table & Add new column named "Model"
+  dplyr::bind_rows(.id = "Model") |>
+  # Each column represent one model
+  tidyr::pivot_wider(names_from = Model, values_from = Value) |>
+  # Round up to 8 dp
+  dplyr::mutate(dplyr::across(where(is.numeric), ~ round(.x, 8)))
+
+param_table
+```
+
+## Save Objects For The Next Script
+
+```{r}
+sim_data <- list(
+  sp500_returns = sp500_returns,
+  # Stores the fitted GJR-GARCH model estimated from the SP500 returns
+  gjrgarch_fit = gjrgarch_fit,
+  # Stores the estimated parameters from the fitted GJR-GARCH model
+  oracle_params = oracle_params,
+  # Stores the GJR-GARCH specification with fixed oracle parameters
+  oracle_sim_spec = oracle_sim_spec,
+  # Stores the model specifications (sGARCH, eGARCH, gjrGARCH)
+  model_specs = model_specs,
+  # Stores the simulated return series from oracle model
+  sim_returns = sim_returns,
+  # Stores the true simulated volatility series from oracle model
+  sim_sigma = sim_sigma,
+  # Stores the clean comparison table of oracle and estimated model parameters
+  param_table = param_table,
+  # stores the settings used to create the simulation
+  settings = list(
+    sp500_from = sp500_from,
+    sp500_to = sp500_to,
+    simulation_seed = simulation_seed,
+    n_sim = n_sim,
+    n_burn_in = n_burn_in
+  )
+)
+
+saveRDS(sim_data, file.path("data", "simulated_data.rds"))
+```
