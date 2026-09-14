@@ -1,0 +1,24 @@
+# Abstract {-}
+
+The abstract should summarise the main approach and findings of the thesis in
+no more than 500 words.
+*To be completed after the main analysis and results are finalised.*
+
+### Reproducibility statement {-}
+
+This thesis is written using [Quarto](https://quarto.org). All materials
+(including the data sets and source files) required to reproduce this document
+can be found at the GitHub repository
+[`github.com/henryyytie/Research-Project-ETC5860`](https://github.com/henryyytie/Research-Project-ETC5860).
+
+# Acknowledgements {-}
+
+I would like to thank my supervisors for their guidance and support, and my
+fellow students for the many helpful discussions.
+
+### Generative AI acknowledgement {-}
+
+Generative AI tools were used during the development of this thesis to support
+brainstorming, explanation of concepts, coding assistance, language refinement
+and proofreading. All research decisions, statistical analysis, interpretation
+of results and final written content were reviewed and verified by the author.

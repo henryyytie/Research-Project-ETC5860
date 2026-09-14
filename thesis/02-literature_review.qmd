@@ -2,7 +2,7 @@
 
 ## Value-at-Risk (VaR) and tail-risk forecasting
 
-Value-at-Risk (VaR) is a quantile-based measure of downside financial risk. In this thesis, VaR is expressed in terms of returns rather than positive loss amounts. Let $R_{t+1}$ denote the return over the next period and let $\mathcal{F}_t$ represent the information available at time $t$. For a lower-tail probability $\tau$, the one-step-ahead VaR forecast can be defined as
+Value-at-Risk (VaR) is a quantile-based measure of downside financial risk. Some studies instead report VaR as a positive loss amount using the upper tail of a loss distribution ($L = -R$); throughout this thesis, VaR is defined on the conditional return distribution, occupying the lower (left) tail, and may therefore take a negative value. Let $R_{t+1}$ denote the return over the next period and let $\mathcal{F}_t$ represent the information available at time $t$. For a lower-tail probability $\tau$, the one-step-ahead VaR forecast can be defined as
 
 $$
 \operatorname{VaR}_{\tau,t+1}
@@ -20,10 +20,10 @@ R_{t+1}
 \mid \mathcal{F}_t
 \right)
 =
-0.05
+0.05,
 $$
 
-Thus, approximately 5% of realised returns should fall below the forecast VaR threshold [@embrechts2004qrm]. Some studies instead report VaR as a positive loss amount using the upper tail of a loss distribution ($L = -R$); throughout this thesis, however, VaR is defined on the conditional return distribution, occupying the lower (left) tail, and may therefore take a negative value.
+and approximately 5% of realised returns should fall below the forecast VaR threshold [@embrechts2004qrm].
 
 The time-varying nature of financial returns is particularly important for VaR forecasting. Financial markets commonly exhibit volatility clustering, heavy tails and unusually large price movements [@cont2001]. Periods of relatively low volatility may be followed by periods of substantially greater uncertainty, causing the lower tail of the return distribution to change over time. This creates a challenge for VaR forecasting because the relevant tail risk may evolve as market conditions change, and different forecasting approaches adapt to these changes in different ways.
 
@@ -37,19 +37,13 @@ The properties of financial returns and the difficulty of forecasting their lowe
 
 ## VaR forecasting approaches
 
-A range of methods have been developed to forecast VaR, differing in how they use historical information and represent the distribution of future returns. Two broad approaches considered in this thesis are historical simulation and GARCH-type volatility models. Historical simulation estimates the relevant quantile directly from past returns without imposing a parametric distribution, whereas GARCH-type models explicitly model the evolution of conditional volatility and use the estimated conditional distribution to construct VaR forecasts. These differences may lead to different forecast behaviour, particularly when market volatility changes over time [@kuester2006].
+A range of methods have been developed to forecast VaR, differing in how they use historical information and represent the distribution of future returns. Two broad approaches considered in this thesis are historical simulation and GARCH-type volatility models which lead to different forecast behaviour.
 
 ### Historical simulation
 
 Historical simulation (HS) is a non-parametric approach to VaR forecasting that uses the empirical distribution of past returns. Rather than specifying a probability distribution or estimating a volatility model, HS assumes that the empirical distribution of past returns provides useful information about the distribution of future returns. For a lower-tail probability $\tau$, the VaR forecast is obtained from the empirical $\tau$-quantile of the returns contained in the estimation sample.
 
-If the historical returns available at time $t$ are denoted by
-
-$$
-R_{t-m+1}, \ldots, R_t,
-$$
-
-where $m$ is the estimation-window length, the one-step-ahead historical simulation VaR forecast can be expressed as
+If the historical returns available at time $t$ are denoted by $R_{t-m+1}, \ldots, R_t,$ where $m$ is the estimation-window length, the one-step-ahead historical simulation VaR forecast can be expressed as
 
 $$
 \widehat{\operatorname{VaR}}_{\tau,t+1}^{HS}
@@ -67,19 +61,7 @@ However, the method also has important limitations. Because the forecast is dete
 
 Generalized Autoregressive Conditional Heteroskedasticity (GARCH) models provide a parametric approach to modelling time-varying volatility in financial returns. The GARCH framework developed by Bollerslev extends the earlier ARCH model by allowing current conditional variance to depend on both past squared innovations and past conditional variance [@bollerslev1986].
 
-A general return process for the GARCH-type models considered in this thesis can be written as
-
-$$
-R_t = \mu_t + \varepsilon_t,
-$$
-
-with
-
-$$
-\varepsilon_t = \sigma_t z_t,
-$$
-
-where $\mu_t$ denotes the conditional mean, $\sigma_t^2$ denotes the conditional variance, and $z_t$ is a standardised innovation with $E(z_t)=0$ and $\operatorname{Var}(z_t)=1$. The distribution of $z_t$ is specified separately and may be normal or heavy-tailed, such as a standardised Student-$t$ distribution.
+A general return process for the GARCH-type models considered in this thesis can be written as $R_t = \mu_t + \varepsilon_t,$ with $\varepsilon_t = \sigma_t z_t,$ where $\mu_t$ denotes the conditional mean, $\sigma_t^2$ denotes the conditional variance, and $z_t$ is a standardised innovation with $E(z_t)=0$ and $\operatorname{Var}(z_t)=1$. The distribution of $z_t$ is specified separately and may be normal or heavy-tailed, such as a standardised Student-$t$ distribution.
 
 Once the conditional mean and volatility have been estimated, the one-step-ahead VaR forecast can be expressed as
 
@@ -132,7 +114,7 @@ $$
 
 where $z_{t-1}=\varepsilon_{t-1}/\sigma_{t-1}$ is the standardised innovation. The centred term $|z_{t-1}|-E|z_{t-1}|$ measures the magnitude of the previous shock relative to its expected magnitude. The parameter $\alpha$ determines how this shock magnitude affects future volatility. In contrast, the parameter $\gamma$ captures the asymmetric response of volatility to the sign of the shock. Under the specification used here, $\gamma<0$ implies that negative shocks increase future volatility more than positive shocks of the same magnitude, while $\gamma=0$ implies no sign asymmetry. A larger absolute value of $\gamma$ indicates a stronger asymmetric response.
 
-Because EGARCH models the logarithm of conditional variance, the resulting conditional variance remains positive without requiring the same non-negativity restrictions used in the standard GARCH specification solely to ensure a positive variance. This also allows coefficients in the volatility equation to take negative values without implying a negative conditional variance. Together with its ability to capture asymmetric shock responses, this makes EGARCH useful for modelling financial returns in which adverse market movements may generate stronger volatility responses than positive movements of similar magnitude.
+Since EGARCH models the logarithm of conditional variance, the resulting conditional variance remains positive without requiring the same non-negativity restrictions used in the standard GARCH specification solely to ensure a positive variance. This also allows coefficients in the volatility equation to take negative values without implying a negative conditional variance. Together with its ability to capture asymmetric shock responses, this makes EGARCH useful for modelling financial returns in which adverse market movements may generate stronger volatility responses than positive movements of similar magnitude.
 
 #### GJR-GARCH model
 
@@ -154,17 +136,7 @@ $$
 
 where $\mathbf{1}(\varepsilon_{t-1}<0)$ is an indicator function that equals one when the previous innovation is negative and zero otherwise. The parameter $\alpha$ captures the effect of the magnitude of the previous shock, $\beta$ captures volatility persistence, and $\gamma$ captures the additional effect of a negative shock on future volatility.
 
-For a positive shock, the indicator term equals zero, so the effect of the shock on conditional variance is
-
-$$
-\alpha \varepsilon_{t-1}^2.
-$$
-
-For a negative shock, the indicator term equals one, so the total effect becomes
-
-$$
-(\alpha+\gamma)\varepsilon_{t-1}^2.
-$$
+For a positive shock, the indicator term equals zero, so the effect of the shock on conditional variance is $\alpha \varepsilon_{t-1}^2,$ whereas negative shock would have total effect of the shock $(\alpha+\gamma)\varepsilon_{t-1}^2.$
 
 Therefore, when $\gamma>0$, negative shocks increase future volatility more than positive shocks of the same magnitude. When $\gamma=0$, the asymmetric term disappears and the specification reduces to the standard symmetric GARCH(1,1) form. A larger positive value of $\gamma$ indicates a stronger asymmetric response to negative shocks.
 
@@ -259,11 +231,7 @@ For a 95% VaR forecast expressed as the 5% return quantile, $\tau=0.05$. A retur
 
 An important property of pinball loss is that its expected value is minimised when the forecast corresponds to the true $\tau$-quantile of the conditional distribution [@gneiting2011]. Therefore, it provides a consistent way of evaluating competing VaR forecasts. A smaller average pinball loss indicates better predictive performance at the chosen quantile level.
 
-For forecasting model $i$, let its VaR forecast at time $t$ be denoted by
-
-$$
-\widehat{\operatorname{VaR}}_{i,\tau,t}.
-$$
+For forecasting model $i$, let its VaR forecast at time $t$ be denoted by $\widehat{\operatorname{VaR}}_{i,\tau,t}.$
 
 The corresponding pinball loss is
 
@@ -277,11 +245,7 @@ R_t,
 \right).
 $$
 
-Applying the loss function across the evaluation period produces the loss sequence
-
-$$
-L_{i,1},L_{i,2},\ldots,L_{i,T}.
-$$
+Applying the loss function across the evaluation period produces the loss sequence $L_{i,1},L_{i,2},\ldots,L_{i,T}.$
 
 The average loss provides a descriptive measure of relative forecast performance, with lower values indicating better performance. However, a lower observed average loss does not necessarily imply that one model is statistically superior, since the difference may arise from sampling variation.
 
@@ -293,24 +257,13 @@ Pairwise forecast-comparison procedures assess whether two forecasting models di
 
 ### Diebold-Mariano test
 
-The Diebold-Mariano (DM) test was developed to assess whether two competing forecasts have equal predictive accuracy [@diebold1995]. Suppose models $i$ and $j$ produce forecast losses $L_{i,t}$ and $L_{j,t}$ at time $t$. Their loss differential can be defined as
-
-$$
-d_{ij,t}
-=
-L_{i,t}-L_{j,t},
-\qquad t=1,\ldots,T.
-$$
+The Diebold-Mariano (DM) test was developed to assess whether two competing forecasts have equal predictive accuracy [@diebold1995]. Suppose models $i$ and $j$ produce forecast losses $L_{i,t}$ and $L_{j,t}$ at time $t$. Their loss differential can be defined as $d_{ij,t}=L_{i,t}-L_{j,t},\qquad t=1,\ldots,T.$
 
 Under this definition, $d_{ij,t}<0$ indicates that model $i$ has a lower loss than model $j$ at time $t$, while $d_{ij,t}>0$ indicates that model $j$ performs better.
 
-The DM test examines whether the expected loss differential between the two models is equal to zero. Let
+The DM test examines whether the expected loss differential between the two models is equal to zero. Let $\mu_{d,ij}=E(d_{ij,t}),$
 
-$$
-\mu_{d,ij}=E(d_{ij,t}).
-$$
-
-The null hypothesis is
+the null hypothesis is
 
 $$
 H_0:\mu_{d,ij}=0,
@@ -354,20 +307,9 @@ An important feature of the DM test is that it uses the numerical magnitude of t
 
 ### Wilcoxon signed-rank test
 
-The Wilcoxon signed-rank test provides a non-parametric alternative for comparing paired observations [@wilcoxon1945]. When applied to forecast evaluation, the paired observations can be represented by the loss differentials
+The Wilcoxon signed-rank test provides a non-parametric alternative for comparing paired observations [@wilcoxon1945]. When applied to forecast evaluation, the paired observations can be represented by the loss differentials $d_{ij,t}=L_{i,t}-L_{j,t},\qquad t=1,\ldots,T.$
 
-$$
-d_{ij,t}
-=
-L_{i,t}-L_{j,t},
-\qquad t=1,\ldots,T.
-$$
-
-Rather than using the raw numerical values of these differences directly, the Wilcoxon procedure ranks their absolute magnitudes. After zero differences are removed, the absolute values
-
-$$
-|d_{ij,t}|
-$$
+Rather than using the raw numerical values of these differences directly, the Wilcoxon procedure ranks their absolute magnitudes. After zero differences are removed, the absolute values $|d_{ij,t}|$
 
 are ranked from smallest to largest, and the sign of the original difference is then attached to each rank. The procedure assesses whether the positive and negative ranked differences are sufficiently balanced around zero.
 
@@ -387,13 +329,7 @@ Pairwise procedures are useful when two forecasting models are being compared. H
 
 ## Multiple-model comparison
 
-When more than two forecasting models are evaluated simultaneously, the comparison problem becomes more complicated than in a pairwise setting. With $M$ competing models, the number of possible pairwise comparisons is
-
-$$
-\frac{M(M-1)}{2}.
-$$
-
-For example, five competing models generate ten pairwise comparisons, while ten models generate forty-five. Conducting a separate hypothesis test for every pair increases the number of statistical decisions being made and can increase the probability of obtaining at least one false rejection across the collection of tests. This is commonly referred to as the multiple-testing problem [@demsar2006].
+When more than two forecasting models are evaluated simultaneously, the comparison problem becomes more complicated than in a pairwise setting. With $M$ competing models, the number of possible pairwise comparisons is$\frac{M(M-1)}{2}.$ For example, five competing models generate ten pairwise comparisons, while ten models generate forty-five. Conducting a separate hypothesis test for every pair increases the number of statistical decisions being made and can increase the probability of obtaining at least one false rejection across the collection of tests which commonly referred to as the multiple-testing problem [@demsar2006].
 
 Multiple-model comparison procedures provide a more systematic framework for evaluating several competing models simultaneously. The two procedures that form the main focus of this thesis are the Nemenyi post-hoc procedure and the Model Confidence Set (MCS). These procedures differ substantially in how they use forecast-loss information. The Nemenyi procedure is based on model ranks and is commonly applied following the Friedman test, whereas MCS works more directly with forecast-loss differentials and sequentially eliminates models that are found to be inferior [@demsar2006; @hansen2011].
 
@@ -446,7 +382,7 @@ $$
 
 A sufficiently large value of the test statistic, corresponding to a sufficiently small p-value, provides evidence against the null hypothesis and indicates that at least one model performs differently from the others.
 
-However, rejection of the Friedman null does not identify which particular models differ. It only provides an overall or omnibus test of equality. A post-hoc multiple-comparison procedure is therefore required to determine which model pairs exhibit sufficiently different average ranks. The Nemenyi procedure provides one such approach.
+However, rejection of the Friedman null does not identify which particular models differ. It only provides an overall or omnibus test of equality. A post-hoc multiple-comparison procedure such as Nemenyi post-hoc procedure is therefore required to determine which model pairs exhibit sufficiently different average ranks.
 
 ### Nemenyi post-hoc procedure
 
@@ -464,11 +400,7 @@ $$
 
 where $R_i$ and $R_j$ denote the underlying expected ranks of models $i$ and $j$.
 
-The observed difference between the two models is measured using their sample average ranks,
-
-$$
-|\bar{R}_i-\bar{R}_j|.
-$$
+The observed difference between the two models is measured using their sample average ranks, $|\bar{R}_i-\bar{R}_j|.$
 
 Under the standard Nemenyi procedure, this difference is compared with a critical difference (CD), defined as
 
@@ -502,22 +434,7 @@ The critical difference depends on both the number of competing models $M$ and t
 
 The Model Confidence Set (MCS), introduced by Hansen, Lunde and Nason, provides a multiple-model comparison procedure for identifying a set of models with superior predictive performance [@hansen2011]. Rather than selecting a single model solely because it has the smallest observed average loss, the MCS accounts for sampling uncertainty and retains models that cannot be statistically distinguished from the best-performing alternatives. The final set may therefore contain one model or several models, depending on how informative the available evaluation data are.
 
-Suppose the current set of competing models is denoted by
-
-$$
-\mathcal{M}
-=
-\{1,2,\ldots,m\},
-$$
-
-where $m$ is the number of models currently under consideration. Let $L_{i,t}$ denote the forecast loss of model $i$ at time $t$. For two models $i$ and $j$, the loss differential is defined as
-
-$$
-d_{ij,t}
-=
-L_{i,t}-L_{j,t},
-\qquad t=1,\ldots,T.
-$$
+Suppose the current set of competing models is denoted by $\mathcal{M}=\{1,2,\ldots,m\},$ where $m$ is the number of models currently under consideration. Let $L_{i,t}$ denote the forecast loss of model $i$ at time $t$. For two models $i$ and $j$, the loss differential is defined as $d_{ij,t}=L_{i,t}-L_{j,t},\qquad t=1,\ldots,T.$
 
 The corresponding average loss differential over an evaluation sample of size $T$ is
 
@@ -613,23 +530,7 @@ $$
 
 The bootstrap resampling scheme can be constructed to preserve dependence in the forecast-loss sequence, which is important when losses are serially correlated. The exact bootstrap procedure, number of replications and other implementation choices used in this thesis are described in Chapter 4.
 
-The bootstrap p-value is then compared with the chosen significance level $\alpha$. If
-
-$$
-\widehat{p}_{\mathcal{M}}
-\geq
-\alpha,
-$$
-
-the EPA null is not rejected and the procedure stops. The models remaining in $\mathcal{M}$ form the final Model Confidence Set. If instead
-
-$$
-\widehat{p}_{\mathcal{M}}
-<
-\alpha,
-$$
-
-the EPA null is rejected, indicating that at least one model in the current set is inferior. An elimination rule is then applied to remove one model before the EPA test is repeated on the reduced set.
+The bootstrap p-value is then compared with the chosen significance level $\alpha$. If $\widehat{p}_{\mathcal{M}}\geq\alpha,$ the EPA null is not rejected and the procedure stops. The models remaining in $\mathcal{M}$ form the final Model Confidence Set. If instead $\widehat{p}_{\mathcal{M}}<\alpha,$ the EPA null is rejected, indicating that at least one model in the current set is inferior. An elimination rule is then applied to remove one model before the EPA test is repeated on the reduced set.
 
 The appropriate elimination rule depends on the test statistic used. For the range statistic, the corresponding elimination rule is
 
@@ -656,11 +557,7 @@ $$
 
 This removes the model with the largest standardised excess loss relative to the average performance of the models remaining in the set.
 
-The MCS procedure is therefore sequential. It begins with the complete candidate set $\mathcal{M}_0$ and tests equal predictive ability. If the null is rejected, the elimination rule removes one inferior model and the test is repeated using the smaller set. This process continues until the EPA null can no longer be rejected. The surviving set can be denoted by
-
-$$
-\widehat{\mathcal{M}}_{1-\alpha}^{*}.
-$$
+The MCS procedure is therefore sequential. It begins with the complete candidate set $\mathcal{M}_0$ and tests equal predictive ability. If the null is rejected, the elimination rule removes one inferior model and the test is repeated using the smaller set. This process continues until the EPA null can no longer be rejected. The surviving set can be denoted by $\widehat{\mathcal{M}}_{1-\alpha}^{*}.$
 
 Importantly, the MCS does not necessarily reduce the candidate set to a single model. When the available evaluation data do not provide sufficient evidence to distinguish several models, multiple models may remain in the final confidence set. Conversely, when performance differences are sufficiently large relative to their sampling variability, inferior models can be progressively eliminated and the final set may contain only one model [@hansen2011].
 
@@ -684,8 +581,6 @@ Taken together, these studies show that VaR forecast performance can depend on t
 
 ## Research gap
 
-Existing VaR forecast-comparison studies have mainly used statistical procedures to identify superior forecasting models or sets of models [@bernardi2016]. Less attention has been given to the reliability of the comparison procedures themselves when the forecast-evaluation environment is systematically changed.
+Existing studies have mainly used statistical procedures to identify superior forecasting models or sets of models while less attention has been given to the reliability of the comparison procedures themselves when the forecast-evaluation environment is systematically changed. This issue is particularly relevant because Nemenyi and MCS use different forms of statistical information and those methodological differences may lead to different conclusion.
 
-This issue is particularly relevant because Nemenyi and MCS use different forms of statistical information. Nemenyi relies on relative model ranks, whereas MCS uses forecast-loss differentials together with their sampling variability. These methodological differences may lead the two procedures to behave differently under changing evaluation conditions.
-
-This thesis addresses this methodological gap by stress-testing the Nemenyi and MCS procedures within a controlled VaR forecasting framework. The analysis focuses on how reliably each procedure distinguishes between competing models, including its ability to identify the oracle model, and on the conditions under which the two procedures produce consistent or divergent conclusions.
+While most of the studies apply Nemenyi and MCS for model selection, this thesis, however, addresses the methodological gap by stress-testing the Nemenyi and MCS procedures within a controlled VaR forecasting framework. The analysis focuses on the property of the statistical testing used to evaluate models particularly on how reliably each procedure distinguishes between competing models, including its ability to identify the oracle model, and on the conditions under which the two procedures produce consistent or divergent conclusions.

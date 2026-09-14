@@ -1,0 +1,146 @@
+# Motivating Example
+
+## Purpose of the motivating example
+
+This chapter provides an empirical motivating example using S&P 500 returns. The objective is not to determine the definitive best VaR forecasting model, but to illustrate how two multiple-model comparison procedures - Nemenyi and Model Confidence Set - can produce different conclusions when applied to the same forecast return data. This disagreement motivates the controlled simulation analysis developed in Chapter 4.
+
+## Data and forecasting setup
+
+The example uses daily S&P 500 index returns over the period from 1 January 2024 to 1 January 2026. Adjusted closing prices are obtained from Yahoo Finance and converted to continuously compounded log returns. The analysis therefore focuses on daily return movements rather than price levels.
+
+VaR forecasts are constructed at the lower-tail probability level $\tau=0.05$, corresponding to a 95% VaR expressed in terms of returns. Four competing forecasting approaches are considered: standard GARCH(1,1), EGARCH(1,1), GJR-GARCH(1,1), and historical simulation. The three GARCH-type models are estimated with a constant conditional mean and standardised Student-$t$ innovations, while historical simulation estimates the empirical 5% return quantile directly from the same rolling sample of historical returns
+
+Forecasting is carried out using a rolling estimation window of 200 observations. At each forecast origin, the oldest observation is removed and the most recent observation is added, so that each model is estimated using a fixed-length sample of the latest 200 returns. Forecasts are generated for horizons from one to four periods ahead with the horizon $(h)$ refers to the return observed $h$ periods ahead rather than the cumulative return over $h$-day holding period.
+
+Forecast performance is evaluated using pinball loss and empirical VaR violation rates. To ensure that the statistical comparison procedures are applied to identical observations, only horizon-time combinations for which all competing models produce valid forecast losses are retained. The resulting common loss samples are then used in the Nemenyi and Model Confidence Set comparisons.
+
+## VaR forecast performance
+
+Before applying the Nemenyi and Model Confidence Set procedures, the competing VaR forecasts are first compared descriptively using mean pinball loss and empirical violation rates. These measures provide complementary information about forecast performance. Mean pinball loss measures the accuracy of the forecasted lower-tail quantile, with smaller values indicating better predictive performance, while the empirical violation rate measures how frequently realised returns fall below the forecast VaR threshold.
+
+For each model and forecast horizon, the mean pinball loss is calculated over the common evaluation sample, $\overline{L}_{i,h}=\frac{1}{T_h}\sum_{t=1}^{T_h}L_{i,t,h},$ where $L_{i,t,h}$ denotes the pinball loss for model $i$ at time $t$ and horizon $h$, and $T_h$ is the number of common forecast observations available at that horizon. The empirical violation rate is calculated as $\widehat{p}_{i,h}=\frac{1}{T_h}\sum_{t=1}^{T_h}\mathbf{1}\left(R_t <\widehat{\operatorname{VaR}}_{i,\tau,t,h}\right).$
+
+Considering a 95% VaR forecasts, a well-calibrated model would be expected to produce a violation rate close to 5%. However, a violation rate close to the target level does not necessarily imply the lowest pinball loss, since the two measures evaluate different aspects of forecast performance.
+
+```{r}
+#| label: tbl-forecast-performance
+#| tbl-cap: "VaR forecast performance across models and forecast horizons"
+#| echo: false
+#| warning: false
+#| message: false
+
+library(gt)
+motivating_example_results <- readRDS("research_refactor/data/motivating_example_results.rds")
+
+forecast_summary_table <- motivating_example_results$forecast_summary_table |>
+  dplyr::filter(Horizon %in% c("H1", "H5", "H10")) |>
+  dplyr::mutate(
+    Mean_Pinball_Loss = round(Mean_Pinball_Loss, 6),
+    Violation_Rate = sprintf("%.2f%%", 100 * Violation_Rate)
+  ) |>
+  tidyr::pivot_wider(
+    names_from = Horizon,
+    values_from = c(Mean_Pinball_Loss, Violation_Rate),
+    names_glue = "{Horizon}_{.value}"
+  ) |>
+  dplyr::select(
+    Model,
+    H1_Mean_Pinball_Loss,
+    H1_Violation_Rate,
+    H5_Mean_Pinball_Loss,
+    H5_Violation_Rate,
+    H10_Mean_Pinball_Loss,
+    H10_Violation_Rate
+  )
+
+forecast_summary_table <- forecast_summary_table |>
+  dplyr::mutate(
+    Model = dplyr::recode(
+      Model,
+      "sGARCH" = "GARCH",
+      "gjrGARCH" = "GJR-GARCH",
+      "eGARCH" = "EGARCH",
+      "HS" = "Historical Simulation"
+    )
+  )
+
+forecast_summary_table |>
+  dplyr::rename(
+    H1_Loss = H1_Mean_Pinball_Loss,
+    H1_Violation = H1_Violation_Rate,
+    H5_Loss = H5_Mean_Pinball_Loss,
+    H5_Violation = H5_Violation_Rate,
+    H10_Loss = H10_Mean_Pinball_Loss,
+    H10_Violation = H10_Violation_Rate
+  ) |>
+  gt::gt(rowname_col = "Model") |>
+  gt::cols_label(
+    H1_Loss = "Mean loss",
+    H1_Violation = "Violation",
+    H5_Loss = "Mean loss",
+    H5_Violation = "Violation",
+    H10_Loss = "Mean loss",
+    H10_Violation = "Violation"
+  ) |>
+  gt::tab_spanner(
+    label = "Horizon = 1",
+    columns = c(H1_Loss, H1_Violation)
+  ) |>
+  gt::tab_spanner(
+    label = "Horizon = 5",
+    columns = c(H5_Loss, H5_Violation)
+  ) |>
+  gt::tab_spanner(
+    label = "Horizon = 10",
+    columns = c(H10_Loss, H10_Violation)
+  )  |>
+  gt::tab_options(
+    table.font.size = gt::px(10),
+    data_row.padding = gt::px(3),
+    column_labels.padding = gt::px(4)
+  )
+```
+
+@tbl-forecast-performance shows that the relative performance of the four VaR forecasting models changes across forecast horizons and also depends on the evaluation criterion considered. At horizon $h = 1$, GJR-GARCH produces the lowest mean pinball loss (0.001295), followed by EGARCH and GARCH, while Historical Simulation has the highest mean pinball loss. However, Historical Simulation has a violation rate of 5.32%, which is closest to the nominal 5% level. The three GARCH-type models produce higher violation rates of approximately 7.3%--7.6%, suggesting weaker calibration despite their lower pinball losses.
+
+A similar pattern appears at horizon $h = 5$. GJR-GARCH again has the lowest mean pinball loss (0.001364), although its performance is very close to EGARCH (0.001366). Historical Simulation continues to provide the violation rate closest to 5%, at 5.39%, while EGARCH produces a substantially higher violation rate of 9.43%. At horizon $h = 10$, the ranking based on pinball loss changes: EGARCH achieves the lowest mean loss (0.001324), whereas GJR-GARCH and GARCH have noticeably larger losses. However, EGARCH also records a violation rate of 9.25%, almost twice the nominal 5% level, while Historical Simulation remains much closer to the target at 5.48%.
+
+These results show that no single model dominates according to both criteria. Historical Simulation provides the most accurate violation frequency across the three horizons, whereas the lowest pinball loss is achieved by GJR-GARCH at $h = 1$ and $h = 5$ and by EGARCH at $h = 10$. This illustrates the distinction between calibration and relative quantile-forecast accuracy: a model can produce a violation rate close to the nominal level without achieving the lowest pinball loss, while a model with a relatively low pinball loss may still exhibit higher than expected violations.
+
+The observed differences in pinball loss are descriptive and do not establish whether the competing models differ significantly in predictive performance. In particular, some loss differences are very small, such as the difference between GJR-GARCH and EGARCH at $h = 5$. The following section therefore applies the Nemenyi and Model Confidence Set procedures to determine whether the apparent performance differences are statistically distinguishable.
+
+## Nemenyi and MCS results
+
+```{r}
+#| label: tbl-nemenyi-mcs-comparison
+#| tbl-cap: "Comparison of Nemenyi and MCS conclusions for selected forecast horizons"
+#| echo: false
+#| warning: false
+#| message: false
+
+selected_test_comparison <- motivating_example_results$selected_test_comparison |>
+  gt::gt() |>
+  gt::cols_label(
+    Horizon = "Horizon",
+    N_Forecasts = "N",
+    MCS_Included_Models = "MCS superior set",
+    Nemenyi_Best_Model = "Nemenyi best",
+    Nemenyi_Not_Different_Models = "Nemenyi set"
+  ) |>
+  gt::tab_options(
+    table.font.size = gt::px(9),
+    data_row.padding = gt::px(3),
+    column_labels.padding = gt::px(4)
+  )
+
+selected_test_comparison
+```
+
+@tbl-nemenyi-mcs-comparison compares the conclusions produced by the Nemenyi and Model Confidence Set procedures at horizons H1, H5 and H10. The MCS superior set contains the models that remain after the sequential elimination procedure, while the Nemenyi set contains the models whose average ranks are not significantly different from that of the best-ranked model.
+
+At one-step ahead forecast $(H1)$, the two procedures provide different conclusions. MCS retains all four forecasting models in the superior set, indicating that the available loss data do not provide sufficient evidence to eliminate any model. In contrast, Nemenyi identifies EGARCH as the best-ranked model and regards EGARCH, GARCH and GJR-GARCH as statistically indistinguishable from the best. Historical Simulation is therefore excluded from the Nemenyi set, even though it remains in the MCS superior set.
+
+The disagreement becomes more pronounced at five-step ahead forecast $(H5)$. MCS again retains all four models, whereas Nemenyi identifies EGARCH as the best-ranked model and finds no other model statistically indistinguishable from it. At ten-step ahead forecast $(H10)$, the conclusions become somewhat closer: MCS reduces the superior set to EGARCH and Historical Simulation, while Nemenyi again identifies EGARCH alone as the model not significantly different from the best-ranked model. Therefore, although both procedures increasingly favour EGARCH at longer horizons, MCS remains more conservative in eliminating alternative models.
+
+These results show that Nemenyi and MCS can produce materially different conclusions even when they are applied to the same forecast-loss observations. Nemenyi produces stronger separation between the competing models in this example, whereas MCS retains a broader set of statistically competitive models. However, the S&P 500 application alone cannot determine which procedure provides more reliable inference because the true data-generating process and genuinely superior model are unknown. This disagreement therefore motivates the controlled simulation study in the following chapter, where returns are generated from a known oracle model and the behaviour of Nemenyi and MCS can be evaluated under systematically varied forecast-evaluation conditions.
+
