@@ -162,7 +162,7 @@ The **oracle GJR-GARCH** model uses the same GJR-GARCH(1,1) specification and fi
 
 The **estimated GJR-GARCH model** uses the same volatility specification as the oracle but does not have access to the true data-generating parameters. Instead, its parameters are re-estimated from the observations contained in each estimation window. Differences between the oracle and estimated GJR-GARCH forecasts therefore arise from parameter-estimation uncertainty rather than volatility-model misspecification.
 
-The **standard GARCH(1,1)** and **EGARCH(1,1)** models are also re-estimated from each available estimation window. Standard GARCH provides a symmetric volatility specification, whereas EGARCH allows asymmetric responses to positive and negative shocks. These models therefore represent alternative volatility structures that may approximate the simulated return process with different levels of accuracy. Historical simulation provides a non-parametric benchmark based directly on the empirical distribution of returns in the estimation window.
+The **standard GARCH(1,1)** and **EGARCH(1,1)** models are also re-estimated from each available estimation window. Standard GARCH provides a symmetric volatility specification, whereas EGARCH allows asymmetric responses to positive and negative shocks. These models therefore represent alternative volatility structures that may approximate the simulated return process with different levels of accuracy. Historical simulation instead provides a non-parametric benchmark based directly on the empirical distribution of returns in the estimation window.
 
 For the GARCH-type models, the VaR forecast at horizon $h$ is constructed as
 
@@ -188,29 +188,71 @@ Under the implementation, the same empirical quantile is applied across the requ
 
 These forecasting approaches generate different sources of forecast error and provide a controlled basis for examining whether Nemenyi and MCS can reliably distinguish superior from inferior VaR forecasts.
 
-## Rolling estimation and forecasting procedure
+## Rolling estimation and VaR forecasting procedure
 
-### Estimation window
+### Rolling estimation window
 
-### Forecast horizons
+The competing VaR models are evaluated using a rolling forecasting framework. Let $W$ denote the length of the estimation window. At forecast origin $t$, each estimated model is fitted using the most recent $W$ simulated returns, $R_{t-W+1},\ldots,R_t$.
 
-### VaR construction
+When the forecasting origin advances by one period, the oldest observation is removed and the newest observation is added, so that the estimation-window length remains fixed throughout the experiment. This ensures that all estimated models are fitted using the same amount of historical information at each forecast origin.
 
-## Forecast evaluation
+The estimated GARCH, EGARCH and GJR-GARCH models are re-estimated at each rolling window before forecasts are generated. In contrast, the oracle GJR-GARCH model uses the known fixed data-generating parameters and therefore does not require re-estimation. Historical simulation uses the same rolling sample but obtains its VaR forecast directly from the empirical lower-tail quantile of the observations contained in the window. This implementation is consistent with the forecasting functions used in the analysis.
 
-### Pinball loss
+### Forecast horizons and VaR construction
 
-### Violation rate
+At each forecast origin, VaR forecasts are generated for a set of horizons $h=1,\ldots,H$. For the GARCH-type models, the horizon-$h$ VaR forecast is constructed as
+
+$$
+\widehat{\operatorname{VaR}}_{\tau,t+h}
+=
+\widehat{\mu}_{t+h}
++
+\widehat{\sigma}_{t+h}q_{\tau},
+$$
+
+where $\widehat{\mu}_{t+h}$ and $\widehat{\sigma}_{t+h}$ are the forecast conditional mean and volatility at horizon $h$, and $q_{\tau}$ is the $\tau$-quantile of the assumed standardised Student-$t$ innovation distribution.
+
+For historical simulation, the empirical $\tau$-quantile of the current rolling estimation sample is used as the VaR forecast. Because historical simulation does not explicitly model the future evolution of conditional volatility, the same empirical quantile is used for the different forecast horizons generated from a given forecast origin.
 
 ### Common evaluation sample
 
-## Statistical comparison procedures
+Forecast estimation can occasionally fail for some model-horizon combinations, particularly when an estimated GARCH-type model does not converge. To ensure that the statistical comparison procedures are applied to identical observations, only horizon-time combinations for which every competing model has a valid forecast loss are retained.
 
-### Nemenyi procedure
+For each horizon $(h)$, the resulting common sample therefore contains the same evaluation dates for all models. Mean pinball losses, violation rates, Nemenyi comparisons and MCS inference are all calculated from the common set of forecast observations to prevent differences in statistical conclusions from being driven simply by models being evaluated over different samples.
 
-### Model Confidence Set
+## Forecast evaluation and loss construction
 
-### MCS bootstrap implementation
+Forecast performance is evaluated using empirical VaR violation rates and pinball loss at the lower-tail probability level $\tau=0.05$. Pinball loss provides the primary input for the statistical comparison procedures, while the violation rate is retained as a descriptive measure of VaR calibration.
+
+For each forecasting model and forecast horizon, the VaR forecast is evaluated against the corresponding simulated return, and the associated pinball loss is calculated. The resulting observations are organised into horizon-specific loss matrices, with rows representing evaluation times and columns representing the competing forecasting models.
+
+These loss matrices form the direct inputs to the Nemenyi and MCS procedures described in the following section.
+
+## Statistical comparison implementation
+
+The Nemenyi and Model Confidence Set procedures are applied separately to the horizon-specific pinball-loss matrices constructed in the previous section. For each forecast horizon, the rows of the loss matrix correspond to evaluation times and the columns correspond to the competing forecasting models. The same loss matrix is supplied to both procedures so that any differences in their conclusions arise from the statistical comparison method rather than from differences in the underlying forecast observations.
+
+### Nemenyi implementation
+
+For the Nemenyi procedure, model losses are compared within each evaluation time. The model with the smallest pinball loss receives rank 1, the second-smallest receives rank 2, and so forth, with tied observations assigned their average rank. The ranks are then averaged across the evaluation sample for each forecasting model.
+
+The Nemenyi procedure is implemented at a 95% confidence level. For each forecast horizon, the model with the smallest average rank is identified as the best-ranked model. The critical difference is then used to determine which competing models have average ranks that are not statistically distinguishable from that of the best-ranked model.
+
+The analysis records the average rank of each model, the best-ranked model, the critical difference, and the set of models that are not significantly different from the best-ranked model. These outputs provide the basis for assessing whether the procedure successfully separates superior and inferior forecasts under the different experimental settings.
+
+### Model Confidence Set implementation
+
+The Model Confidence Set procedure is applied to the same horizon-specific pinball-loss matrices. The implementation uses the $T_{\max}$ statistic with a significance level of $\alpha=0.05$. Bootstrap inference is based on 5,000 replications, and a fixed random seed is used to ensure reproducibility.
+
+At each stage of the procedure, the null hypothesis of equal predictive ability is tested for the models currently remaining in the candidate set. When the null is rejected, the MCS elimination rule removes an inferior model and the test is repeated using the reduced set. The procedure stops when equal predictive ability can no longer be rejected.
+
+For each forecast horizon, the analysis records the models retained in the final superior model set and those eliminated during the sequential procedure. The number of models remaining in the final set is also retained as a measure of how strongly MCS is able to distinguish among the competing forecasts.
+
+### Summarise comparison outcomes
+
+Because Nemenyi and MCS produce different forms of statistical output, their conclusions are summarised using comparable model sets. For Nemenyi, the relevant set consists of the best-ranked model together with all models whose average ranks are not significantly different from it. For MCS, the relevant set is the final superior model set produced by the sequential elimination procedure.
+
+The main comparison therefore examines whether the oracle model is retained by each procedure, how many competing models remain statistically indistinguishable from the best-performing model, and whether the two procedures reach consistent conclusions for the same forecast-loss sample.
 
 ## Stress-test design
 

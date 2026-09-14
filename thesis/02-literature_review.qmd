@@ -567,6 +567,295 @@ The key distinction between Nemenyi and MCS lies in the information used for com
 
 These methodological differences suggest that the two procedures may respond differently when the forecast-evaluation environment changes. In particular, changes in the amount of evaluation data, the magnitude of forecast-loss differences, the estimation window and the underlying volatility environment may affect the information available to the two procedures in different ways. Examining how reliably Nemenyi and MCS distinguish competing VaR forecasts under such conditions forms the central focus of this thesis.
 
+### Illustrative example of rank-based comparison
+
+To illustrate how a rank-based comparison can differ from a comparison based on the magnitude of forecast losses, consider a simple example with two competing VaR forecasts. Suppose the data are generated from a standard normal distribution and the target lower-tail probability is $\tau=0.05$. The oracle VaR is therefore given by the true 5% quantile of the standard normal distribution, while a perturbed forecast is constructed by shifting this quantile slightly upward.
+
+```{r}
+#| label: tbl-toy-example
+#| tbl-cap: "Illustrative comparison of oracle and perturbed VaR forecasts"
+#| echo: false
+#| warning: false
+#| message: false
+
+alpha <- 0.05
+
+# True 5% quantile
+q_oracle <- qnorm(alpha)
+
+# Slightly perturbed quantile
+q_perturbed <- q_oracle + 0.01
+
+# Find a reproducible sample with one tail observation
+find_seed <- function() {
+  seed <- 1
+
+  repeat {
+    set.seed(seed)
+    x <- rnorm(10)
+
+    condition <-
+      sum(x < q_oracle) == 1 &&
+      sum(x >= q_perturbed) == 9
+
+    if (condition) {
+      return(list(
+        seed = seed,
+        x = x
+      ))
+    }
+
+    seed <- seed + 1
+  }
+}
+
+toy_sample <- find_seed()
+
+toy_seed <- toy_sample$seed
+x <- toy_sample$x
+
+# Pinball loss
+pinball_loss <- function(x, q, alpha = 0.05) {
+  (alpha - as.numeric(x < q)) * (x - q)
+}
+
+oracle_loss <- pinball_loss(
+  x,
+  q_oracle,
+  alpha
+)
+
+perturbed_loss <- pinball_loss(
+  x,
+  q_perturbed,
+  alpha
+)
+
+# Loss matrix
+loss_matrix <- cbind(
+  Oracle = oracle_loss,
+  Perturbed = perturbed_loss
+)
+
+# Rank models within each observation
+rank_matrix <- t(
+  apply(
+    loss_matrix,
+    1,
+    rank,
+    ties.method = "average"
+  )
+)
+
+# Build table
+toy_table <- tibble::tibble(
+  x = round(x, 3),
+
+  Oracle_VaR = round(q_oracle, 3),
+  Oracle_Loss = round(oracle_loss, 5),
+  Oracle_Rank = rank_matrix[, "Oracle"],
+
+  Perturbed_VaR = round(q_perturbed, 3),
+  Perturbed_Loss = round(perturbed_loss, 5),
+  Perturbed_Rank = rank_matrix[, "Perturbed"]
+)
+
+toy_table |>
+  gt::gt() |>
+  gt::cols_label(
+    x = "x",
+    Oracle_VaR = "VaR",
+    Oracle_Loss = "Loss",
+    Oracle_Rank = "Rank",
+    Perturbed_VaR = "VaR",
+    Perturbed_Loss = "Loss",
+    Perturbed_Rank = "Rank"
+  ) |>
+  gt::tab_spanner(
+    label = "Oracle",
+    columns = c(
+      Oracle_VaR,
+      Oracle_Loss,
+      Oracle_Rank
+    )
+  ) |>
+  gt::tab_spanner(
+    label = "Perturbed",
+    columns = c(
+      Perturbed_VaR,
+      Perturbed_Loss,
+      Perturbed_Rank
+    )
+  ) |>
+  gt::fmt_markdown(
+    columns = x
+  ) |>
+  gt::tab_options(
+    table.font.size = gt::px(9),
+    data_row.padding = gt::px(3),
+    column_labels.padding = gt::px(4)
+  )
+```
+
+@tbl-toy-example shows that the perturbed forecast receives the better rank for most observations, while the oracle forecast obtains a larger advantage on the single lower-tail observation.
+
+```{r}
+#| label: tbl-toy-model-summary
+#| tbl-cap: "Mean loss and mean rank in the illustrative example"
+#| echo: false
+#| warning: false
+#| message: false
+
+friedman_result <- stats::friedman.test(loss_matrix)
+
+friedman_p <- friedman_result$p.value
+friedman_stat <- unname(friedman_result$statistic)
+friedman_df <- unname(friedman_result$parameter)
+
+if (friedman_p < 0.05) {
+
+  nemenyi_result <- tsutils::nemenyi(
+    loss_matrix,
+    conf.level = 0.95,
+    plottype = "none"
+  )
+
+  nemenyi_applied <- "Yes"
+  critical_difference <- nemenyi_result$cd
+  nemenyi_mean_ranks <- sort(nemenyi_result$means)
+
+  best_model <- names(nemenyi_mean_ranks)[1]
+  best_rank <- nemenyi_mean_ranks[1]
+
+  not_different_from_best <- names(nemenyi_mean_ranks)[
+    nemenyi_mean_ranks <= best_rank + critical_difference
+  ]
+
+} else {
+
+  nemenyi_result <- NULL
+
+  nemenyi_applied <- "No"
+  critical_difference <- NA_real_
+
+  nemenyi_mean_ranks <- colMeans(rank_matrix)
+  best_model <- names(which.min(nemenyi_mean_ranks))
+
+  not_different_from_best <- NA_character_
+}
+
+mean_losses <- colMeans(loss_matrix)
+mean_ranks <- colMeans(rank_matrix)
+
+toy_model_summary <- tibble::tibble(
+  Model = c("Oracle", "Perturbed"),
+  Mean_Pinball_Loss = c(
+    mean_losses["Oracle"],
+    mean_losses["Perturbed"]
+  ),
+  Mean_Rank = c(
+    mean_ranks["Oracle"],
+    mean_ranks["Perturbed"]
+  )
+)
+
+toy_model_summary |>
+  dplyr::mutate(
+    Mean_Pinball_Loss = round(Mean_Pinball_Loss, 5),
+    Mean_Rank = round(Mean_Rank, 2)
+  ) |>
+  gt::gt() |>
+  gt::cols_label(
+    Model = "Model",
+    Mean_Pinball_Loss = "Mean pinball loss",
+    Mean_Rank = "Mean rank"
+  ) |>
+  gt::tab_options(
+    table.font.size = gt::px(9),
+    data_row.padding = gt::px(3)
+  )
+
+```
+
+@tbl-toy-model-summary highlights the contrast between loss magnitude and rank performance. The oracle forecast achieves the lower mean pinball loss, indicating better overall quantile-forecast performance according to the scoring rule. However, the perturbed forecast achieves the lower mean rank because it produces the smaller loss for most individual observations.
+
+```{r}
+#| label: tbl-toy-test-summary
+#| tbl-cap: "Summary of the toy Friedman--Nemenyi comparison"
+#| echo: false
+#| warning: false
+#| message: false
+
+friedman_result <- stats::friedman.test(loss_matrix)
+
+friedman_p <- friedman_result$p.value
+friedman_stat <- unname(friedman_result$statistic)
+friedman_df <- unname(friedman_result$parameter)
+
+if (friedman_p < 0.05) {
+
+  nemenyi_result <- tsutils::nemenyi(
+    loss_matrix,
+    conf.level = 0.95,
+    plottype = "none"
+  )
+
+  critical_difference <- nemenyi_result$cd
+  nemenyi_mean_ranks <- sort(nemenyi_result$means)
+
+  best_model <- names(nemenyi_mean_ranks)[1]
+  best_rank <- nemenyi_mean_ranks[1]
+
+  rank_difference <- diff(range(nemenyi_mean_ranks))
+
+} else {
+
+  nemenyi_result <- NULL
+  critical_difference <- NA_real_
+  best_model <- NA_character_
+  rank_difference <- NA_real_
+}
+
+mean_rank_difference <- abs(
+  mean_ranks["Oracle"] - mean_ranks["Perturbed"]
+)
+
+toy_test_summary <- tibble::tibble(
+  Quantity = c(
+    "Friedman statistic",
+    "Friedman p-value",
+    "Mean-rank difference",
+    "Nemenyi critical difference",
+    "Nemenyi best-ranked model"
+  ),
+  Result = c(
+    sprintf("%.3f", friedman_stat),
+    sprintf("%.4f", friedman_p),
+    sprintf("%.3f", mean_rank_difference),
+    sprintf("%.3f", critical_difference),
+    best_model
+  )
+)
+
+toy_test_summary |>
+  gt::gt() |>
+  gt::cols_label(
+    Quantity = "Quantity",
+    Result = "Result"
+  ) |>
+  gt::tab_options(
+    table.font.size = gt::px(9),
+    data_row.padding = gt::px(3),
+    column_labels.padding = gt::px(4)
+  )
+```
+
+The Friedman test produces a statistic of `r sprintf("%.3f", friedman_stat)` with a p-value of `r sprintf("%.4f", friedman_p)`. At the 5% significance level, the null hypothesis of equal ranking performance is therefore rejected, providing evidence that the two forecasts do not have the same rank behaviour. The Nemenyi post-hoc comparison is consequently applied.
+
+The difference between the two mean ranks is `r sprintf("%.3f", rank_difference)`, which exceeds the Nemenyi critical difference of `r sprintf("%.3f", critical_difference)`. The perturbed forecast is therefore identified as significantly better ranked than the oracle. This occurs despite the oracle having the lower mean pinball loss, illustrating that a rank-based procedure can favour a model that wins more frequently even when another model performs better in terms of the overall magnitude of forecast loss.
+
+This example is intended to illustrate the information lost when forecast losses are converted into ranks although a multiple-comparison procedure would not normally be required in practice with only two competing models.
+
 ## Existing applications to VaR forecasting
 
 A range of studies have compared the predictive performance of alternative VaR forecasting methods. These studies commonly evaluate several competing models using out-of-sample forecasts, backtesting procedures and loss-based measures of forecast accuracy. The objective is typically to identify which forecasting approaches provide the most reliable representation of tail risk under different market conditions.
