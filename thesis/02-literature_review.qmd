@@ -317,7 +317,7 @@ In its classical form, the null hypothesis can be interpreted as the paired diff
 
 Because the Wilcoxon procedure operates on ranks, the exact magnitude of an extreme loss difference has less influence than it would in a procedure based directly on the raw loss values. For example, an unusually large loss differential receives the largest rank, but its numerical value does not enter the test proportionally. This can make the procedure less sensitive to extreme numerical observations and departures from normality.
 
-However, ranking the loss differences discards some information about their actual magnitudes. In addition, the classical Wilcoxon signed-rank test assumes that the paired differences are approximately symmetric and that the observations satisfy the usual independence conditions. These assumptions require particular care when the test is applied to time-ordered forecast losses, where serial dependence may be present.
+In addition, the classical Wilcoxon signed-rank test assumes that the paired differences are approximately symmetric and that the observations satisfy the usual independence conditions. These assumptions require particular care when the test is applied to time-ordered forecast losses, where serial dependence may be present.
 
 ### Comparison of pairwise procedures
 
@@ -337,16 +337,7 @@ Multiple-model comparison procedures provide a more systematic framework for eva
 
 The Friedman test provides a non-parametric approach for assessing whether several competing models exhibit the same overall performance [@demsar2006]. Rather than comparing the numerical magnitude of forecast losses directly, the procedure ranks the competing models within each evaluation unit.
 
-Suppose $M$ models are compared across $N$ evaluation units. Within each unit, the model with the smallest loss receives rank 1, the model with the second-smallest loss receives rank 2, and so forth. If ties occur, the tied models are assigned their average rank. Let $r_{i,n}$ denote the rank of model $i$ in evaluation unit $n$. The average rank of model $i$ is then
-
-$$
-\bar{R}_i
-=
-\frac{1}{N}
-\sum_{n=1}^{N}r_{i,n}.
-$$
-
-A smaller average rank therefore indicates better relative forecast performance.
+Suppose $M$ models are compared across $N$ evaluation units. Within each unit, the model with the smallest loss receives rank 1, the model with the second-smallest loss receives rank 2, and so forth. If ties occur, the tied models are assigned their average rank. Let $r_{i,n}$ denote the rank of model $i$ in evaluation unit $n$. The average rank of model $i$ is then $\bar{R}_i=\frac{1}{N}\sum_{n=1}^{N}r_{i,n},$ where a smaller average rank therefore indicates better relative forecast performance.
 
 The Friedman test evaluates the null hypothesis that the competing models have equivalent ranking performance,
 
@@ -567,7 +558,7 @@ The key distinction between Nemenyi and MCS lies in the information used for com
 
 These methodological differences suggest that the two procedures may respond differently when the forecast-evaluation environment changes. In particular, changes in the amount of evaluation data, the magnitude of forecast-loss differences, the estimation window and the underlying volatility environment may affect the information available to the two procedures in different ways. Examining how reliably Nemenyi and MCS distinguish competing VaR forecasts under such conditions forms the central focus of this thesis.
 
-### Illustrative example of rank-based comparison
+### Illustrative example of rank-based comparison {#sec-rank-example}
 
 To illustrate how a rank-based comparison can differ from a comparison based on the magnitude of forecast losses, consider a simple example with two competing VaR forecasts. Suppose the data are generated from a standard normal distribution and the target lower-tail probability is $\tau=0.05$. The oracle VaR is therefore given by the true 5% quantile of the standard normal distribution, while a perturbed forecast is constructed by shifting this quantile slightly upward.
 
