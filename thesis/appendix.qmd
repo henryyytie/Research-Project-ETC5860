@@ -1,0 +1,2919 @@
+# Appendix A: Additional Results {.unnumbered}
+
+## A.1 Motivating example: complete forecast-horizon results {.unnumbered #sec-appendix-ch3-horizons}
+
+The main discussion in Chapter 3 focuses on forecast horizons $(h = 1,5,10)$
+to illustrate the behaviour of the competing VaR forecasts and statistical
+comparison procedures at short, intermediate and longer horizons. For
+completeness, this appendix reports the corresponding results across all
+forecast horizons from $h=1,2,...,10$.
+
+### A.1.1 Forecast performance across all horizons {.unnumbered}
+
+@tbl-appendix-ch3-performance reports the mean pinball loss and
+empirical VaR violation rate for each forecasting model across $h=1$ to $h=10$.
+
+```{r}
+#| label: tbl-appendix-ch3-performance
+#| tbl-cap: "VaR forecast performance across all forecast horizons in the motivating example. Mean pinball loss values are multiplied by 100."
+#| echo: false
+#| warning: false
+#| message: false
+
+library(dplyr)
+library(tidyr)
+library(gt)
+
+motivating_example_results <- readRDS(
+  "research_refactor/data/motivating_example_results.rds"
+)
+
+appendix_forecast_performance <-
+  motivating_example_results$forecast_summary_table |>
+  
+  dplyr::mutate(
+    
+    # Extract numerical horizon for correct ordering
+    Horizon_Number = as.numeric(
+      gsub("H", "", Horizon)
+    ),
+    
+    # Display horizon as h = 1, h = 2, ..., h = 10
+    Horizon = paste0(
+      "h = ",
+      Horizon_Number
+    ),
+
+    # Clean model names
+    Model = dplyr::recode(
+      Model,
+      "sGARCH" = "GARCH",
+      "gjrGARCH" = "GJR",
+      "eGARCH" = "EGARCH",
+      "HS" = "HS"
+    ),
+
+    # Multiply mean pinball loss by 100
+    Mean_Pinball_Loss = 100 * Mean_Pinball_Loss
+  ) |>
+
+  dplyr::select(
+    Horizon,
+    Horizon_Number,
+    Model,
+    Mean_Pinball_Loss,
+    Violation_Rate
+  ) |>
+
+  tidyr::pivot_wider(
+    names_from = Model,
+    values_from = c(
+      Mean_Pinball_Loss,
+      Violation_Rate
+    )
+  ) |>
+
+  # Keep horizons in numerical order
+  dplyr::arrange(
+    Horizon_Number
+  ) |>
+
+  # Remove helper ordering column
+  dplyr::select(
+    -Horizon_Number
+  )
+
+
+# =========================================================
+# Produce GT table
+# =========================================================
+
+appendix_forecast_performance |>
+
+  gt::gt() |>
+
+  # -------------------------------------------------------
+  # Column labels
+  # -------------------------------------------------------
+
+  gt::cols_label(
+    Horizon = "Horizon",
+
+    Mean_Pinball_Loss_EGARCH = "EGARCH",
+    Mean_Pinball_Loss_GARCH = "GARCH",
+    Mean_Pinball_Loss_GJR = "GJR",
+    Mean_Pinball_Loss_HS = "HS",
+
+    Violation_Rate_EGARCH = "EGARCH",
+    Violation_Rate_GARCH = "GARCH",
+    Violation_Rate_GJR = "GJR",
+    Violation_Rate_HS = "HS"
+  ) |>
+
+  # -------------------------------------------------------
+  # Column spanners
+  # -------------------------------------------------------
+
+  gt::tab_spanner(
+    label = "Mean pinball loss (×100)",
+    columns = dplyr::starts_with(
+      "Mean_Pinball_Loss"
+    )
+  ) |>
+
+  gt::tab_spanner(
+    label = "Violation rate",
+    columns = dplyr::starts_with(
+      "Violation_Rate"
+    )
+  ) |>
+
+  # -------------------------------------------------------
+  # Number formatting
+  # -------------------------------------------------------
+
+  gt::fmt_number(
+    columns = dplyr::starts_with(
+      "Mean_Pinball_Loss"
+    ),
+    decimals = 4
+  ) |>
+
+  gt::fmt_percent(
+    columns = dplyr::starts_with(
+      "Violation_Rate"
+    ),
+    decimals = 2
+  ) |>
+
+  # -------------------------------------------------------
+  # Alignment
+  # -------------------------------------------------------
+
+  gt::cols_align(
+    align = "center",
+    columns = dplyr::everything()
+  ) |>
+
+  # -------------------------------------------------------
+  # General formatting
+  # -------------------------------------------------------
+
+  gt::tab_options(
+    table.font.size = gt::px(8),
+    data_row.padding = gt::px(3),
+    column_labels.padding = gt::px(4),
+    table.width = gt::pct(100)
+  )
+```
+
+### A.1.2 Friedman–Nemenyi and MCS conclusions across all horizons {.unnumbered}
+
+@tbl-appendix-ch3-comparison reports the corresponding
+Friedman--Nemenyi and MCS conclusions across all ten forecast horizons.
+
+```{r}
+#| label: tbl-appendix-ch3-comparison
+#| tbl-cap: "Friedman--Nemenyi and MCS conclusions across all forecast horizons in the motivating example."
+#| echo: false
+#| warning: false
+#| message: false
+
+appendix_test_comparison <-
+  motivating_example_results$test_comparison |>
+
+  dplyr::mutate(
+
+    # Extract numerical horizon for correct ordering
+    Horizon_Number = as.numeric(
+      gsub("H", "", Horizon)
+    ),
+
+    # Display horizon as h = 1, h = 2, ..., h = 10
+    Horizon = paste0(
+      "h = ",
+      Horizon_Number
+    ),
+
+    # Clean MCS model names
+    MCS_Included_Models = stringr::str_replace_all(
+      MCS_Included_Models,
+      c(
+        "sGARCH" = "GARCH",
+        "eGARCH" = "EGARCH",
+        "gjrGARCH" = "GJR-GARCH",
+        "HS" = "HS"
+      )
+    ),
+
+    # Clean Nemenyi best-model names
+    Nemenyi_Best_Model = stringr::str_replace_all(
+      Nemenyi_Best_Model,
+      c(
+        "sGARCH" = "GARCH",
+        "eGARCH" = "EGARCH",
+        "gjrGARCH" = "GJR-GARCH",
+        "HS" = "HS"
+      )
+    ),
+
+    # Clean Nemenyi comparison-set names
+    Nemenyi_Not_Different_Models = stringr::str_replace_all(
+      Nemenyi_Not_Different_Models,
+      c(
+        "sGARCH" = "GARCH",
+        "eGARCH" = "EGARCH",
+        "gjrGARCH" = "GJR-GARCH",
+        "HS" = "HS"
+      )
+    )
+  ) |>
+
+  # Keep horizons in numerical order
+  dplyr::arrange(
+    Horizon_Number
+  ) |>
+
+  dplyr::select(
+    Horizon,
+    N = MCS_N_Forecasts,
+    MCS_Included_Models,
+    Nemenyi_Best_Model,
+    Nemenyi_Not_Different_Models
+  )
+
+
+# =========================================================
+# Produce GT table
+# =========================================================
+
+appendix_test_comparison |>
+
+  gt::gt() |>
+
+  # -------------------------------------------------------
+  # Column labels
+  # -------------------------------------------------------
+
+  gt::cols_label(
+    Horizon = "Horizon",
+    N = "N",
+    MCS_Included_Models = "MCS superior set",
+    Nemenyi_Best_Model = "Nemenyi best",
+    Nemenyi_Not_Different_Models = "Nemenyi set"
+  ) |>
+
+  # -------------------------------------------------------
+  # Alignment
+  # -------------------------------------------------------
+
+  gt::cols_align(
+    align = "center",
+    columns = c(
+      Horizon,
+      N,
+      Nemenyi_Best_Model
+    )
+  ) |>
+
+  gt::cols_align(
+    align = "left",
+    columns = c(
+      MCS_Included_Models,
+      Nemenyi_Not_Different_Models
+    )
+  ) |>
+
+  # -------------------------------------------------------
+  # Column widths
+  # -------------------------------------------------------
+
+  gt::cols_width(
+    Horizon ~ gt::pct(9),
+    N ~ gt::pct(8),
+    MCS_Included_Models ~ gt::pct(31),
+    Nemenyi_Best_Model ~ gt::pct(18),
+    Nemenyi_Not_Different_Models ~ gt::pct(34)
+  ) |>
+
+  # -------------------------------------------------------
+  # General formatting
+  # -------------------------------------------------------
+
+  gt::tab_options(
+    table.font.size = gt::px(8),
+    data_row.padding = gt::px(3),
+    column_labels.padding = gt::px(4),
+    table.width = gt::pct(100)
+  )
+```
+
+
+## Simulation results {.unnumbered}
+
+The following tables report additional simulation results across forecast
+horizons $h=1,\ldots,10$.
+
+## A.2 Baseline results across additional horizons {.unnumbered}
+
+@tbl-appendix-baseline-horizons reports the baseline results across
+forecast horizons $h=1,\ldots,10$.
+
+```{r}
+#| label: tbl-appendix-baseline-horizons
+#| tbl-cap: "Baseline Friedman--Nemenyi and MCS results across forecast horizons."
+#| echo: false
+#| warning: false
+#| message: false
+
+library(dplyr)
+library(stringr)
+library(gt)
+
+# =========================================================
+# 1. Load saved Chapter 5 test results
+# =========================================================
+
+test_results <- readRDS(
+  file.path(
+    "research_refactor",
+    "data",
+    "test_results.rds"
+  )
+)
+
+
+# =========================================================
+# 2. Extract all-horizon results
+# =========================================================
+
+nemenyi_results <-
+  test_results$nemenyi_all_horizons$Not_Different_Summary
+
+mcs_results <-
+  test_results$mcs_all_horizons$Included_Summary
+
+
+# =========================================================
+# 3. Combine Nemenyi and MCS results
+# =========================================================
+
+baseline_table <-
+  nemenyi_results |>
+
+  dplyr::select(
+    Horizon,
+    N = N_Forecasts,
+    Nemenyi_Best = Best_Model,
+    Nemenyi_Set =
+      Models_Not_Significantly_Different_From_Best
+  ) |>
+
+  dplyr::left_join(
+    mcs_results |>
+      dplyr::select(
+        Horizon,
+        MCS_Set = Included_Models
+      ),
+    by = "Horizon"
+  ) |>
+
+  # -------------------------------------------------------
+  # Extract numerical horizon
+  # -------------------------------------------------------
+
+  dplyr::mutate(
+    Horizon_Number =
+      as.numeric(
+        stringr::str_remove(
+          Horizon,
+          "H"
+        )
+      )
+  ) |>
+
+  # -------------------------------------------------------
+  # Keep only h = 1 to h = 10
+  # -------------------------------------------------------
+
+  dplyr::filter(
+    Horizon_Number >= 1,
+    Horizon_Number <= 10
+  ) |>
+
+  # -------------------------------------------------------
+  # Keep horizons in numerical order
+  # -------------------------------------------------------
+
+  dplyr::arrange(
+    Horizon_Number
+  ) |>
+
+  # -------------------------------------------------------
+  # Display horizon as h = 1, h = 2, ..., h = 10
+  # -------------------------------------------------------
+
+  dplyr::mutate(
+    Horizon =
+      paste0(
+        "h = ",
+        Horizon_Number
+      )
+  ) |>
+
+  # -------------------------------------------------------
+  # Select final table columns
+  # -------------------------------------------------------
+
+  dplyr::select(
+    Horizon,
+    N,
+    Nemenyi_Best,
+    Nemenyi_Set,
+    MCS_Set
+  )
+
+
+# =========================================================
+# 4. Produce appendix table
+# =========================================================
+
+baseline_table |>
+
+  gt::gt() |>
+
+  # -------------------------------------------------------
+  # Column labels
+  # -------------------------------------------------------
+
+  gt::cols_label(
+    Horizon = "Horizon",
+    N = "N",
+    Nemenyi_Best = "Nemenyi best",
+    Nemenyi_Set = "Nemenyi set",
+    MCS_Set = "MCS superior set"
+  ) |>
+
+  # -------------------------------------------------------
+  # Alignment
+  # -------------------------------------------------------
+
+  gt::cols_align(
+    align = "center",
+    columns = c(
+      Horizon,
+      N,
+      Nemenyi_Best
+    )
+  ) |>
+
+  gt::cols_align(
+    align = "left",
+    columns = c(
+      Nemenyi_Set,
+      MCS_Set
+    )
+  ) |>
+
+  # -------------------------------------------------------
+  # Column widths
+  # -------------------------------------------------------
+
+  gt::cols_width(
+    Horizon ~ gt::pct(10),
+    N ~ gt::pct(8),
+    Nemenyi_Best ~ gt::pct(18),
+    Nemenyi_Set ~ gt::pct(32),
+    MCS_Set ~ gt::pct(32)
+  ) |>
+
+  # -------------------------------------------------------
+  # General formatting
+  # -------------------------------------------------------
+
+  gt::tab_options(
+    table.font.size = gt::px(8),
+    data_row.padding = gt::px(3),
+    column_labels.padding = gt::px(4),
+    table.width = gt::pct(100)
+  )
+```
+
+## A.3 Perturbation results across additional horizons {.unnumbered}
+
+The following tables report oracle and perturbed-forecast retention under the Friedman–Nemenyi and MCS procedures across horizons $h=1,\ldots,10$.
+
+```{r}
+#| label: setup-appendix-perturbation
+#| echo: false
+#| warning: false
+#| message: false
+#| include: false
+
+library(dplyr)
+library(stringr)
+library(gt)
+
+
+# =========================================================
+# 1. Load saved perturbation results
+# =========================================================
+
+perturbation_results <- readRDS(
+  file.path(
+    "research_refactor",
+    "data",
+    "quantile_error_sensitivity_tests.rds"
+  )
+)
+
+
+# =========================================================
+# 2. Helper function for model names
+# =========================================================
+
+clean_perturbation_model_names <- function(x) {
+
+  x |>
+    str_replace_all(
+      "Oracle_GJRGARCH_Perturbed",
+      "Perturbed"
+    ) |>
+    str_replace_all(
+      "Oracle_GJRGARCH",
+      "Oracle"
+    ) |>
+    str_replace_all(
+      "gjrGARCH",
+      "Estimated GJR-GARCH"
+    ) |>
+    str_replace_all(
+      "sGARCH",
+      "GARCH"
+    ) |>
+    str_replace_all(
+      "eGARCH",
+      "EGARCH"
+    ) |>
+    str_replace_all(
+      "\\bHS\\b",
+      "Historical Simulation"
+    )
+}
+
+
+# =========================================================
+# 3. Friedman--Nemenyi results
+# =========================================================
+
+perturbation_nemenyi <-
+  perturbation_results$nemenyi_summary |>
+
+  mutate(
+
+    Horizon_Number =
+      as.numeric(
+        str_remove(
+          Horizon,
+          "H"
+        )
+      ),
+
+    # Best-ranked model
+    Nemenyi_Best =
+      clean_perturbation_model_names(
+        Best_Model
+      ),
+
+    # Nemenyi comparison set
+    Nemenyi_Set =
+      clean_perturbation_model_names(
+        Models_Not_Significantly_Different_From_Best
+      ),
+
+    # True oracle retained?
+    Oracle_Nemenyi =
+      if_else(
+        str_detect(
+          Models_Not_Significantly_Different_From_Best,
+          "(^|, )Oracle_GJRGARCH($|, )"
+        ),
+        "Yes",
+        "No"
+      ),
+
+    # Perturbed forecast retained?
+    Perturbed_Nemenyi =
+      if_else(
+        str_detect(
+          Models_Not_Significantly_Different_From_Best,
+          "Oracle_GJRGARCH_Perturbed"
+        ),
+        "Yes",
+        "No"
+      )
+  ) |>
+
+  filter(
+    Horizon_Number %in% 1:10
+  ) |>
+
+  select(
+    Quantile_Error,
+    Horizon,
+    Horizon_Number,
+
+    Nemenyi_Best,
+    Nemenyi_Set,
+    Oracle_Nemenyi,
+    Perturbed_Nemenyi
+  )
+
+
+# =========================================================
+# 4. Model Confidence Set results
+# =========================================================
+
+perturbation_mcs <-
+  perturbation_results$mcs_summary |>
+
+  mutate(
+
+    Horizon_Number =
+      as.numeric(
+        str_remove(
+          Horizon,
+          "H"
+        )
+      ),
+
+    # MCS superior model set
+    MCS_Set =
+      clean_perturbation_model_names(
+        Included_Models
+      ),
+
+    # True oracle retained?
+    Oracle_MCS =
+      if_else(
+        str_detect(
+          Included_Models,
+          "(^|, )Oracle_GJRGARCH($|, )"
+        ),
+        "Yes",
+        "No"
+      ),
+
+    # Perturbed forecast retained?
+    Perturbed_MCS =
+      if_else(
+        str_detect(
+          Included_Models,
+          "Oracle_GJRGARCH_Perturbed"
+        ),
+        "Yes",
+        "No"
+      )
+  ) |>
+
+  filter(
+    Horizon_Number %in% 1:10
+  ) |>
+
+  select(
+    Quantile_Error,
+    Horizon,
+
+    MCS_Set,
+    Oracle_MCS,
+    Perturbed_MCS
+  )
+
+
+# =========================================================
+# 5. Combine Friedman--Nemenyi and MCS
+# =========================================================
+
+perturbation_appendix <-
+  perturbation_nemenyi |>
+
+  left_join(
+    perturbation_mcs,
+    by = c(
+      "Quantile_Error",
+      "Horizon"
+    )
+  ) |>
+
+  arrange(
+    Quantile_Error,
+    Horizon_Number
+  ) |>
+
+  mutate(
+
+    # Display horizons as h = 1, ..., h = 10
+    Horizon_Display =
+      paste0(
+        "h = ",
+        Horizon_Number
+      ),
+
+    # Highlight whole row when either procedure
+    # retains Perturbed while excluding Oracle
+    Highlight_Row =
+      (
+        Oracle_Nemenyi == "No" &
+        Perturbed_Nemenyi == "Yes"
+      ) |
+      (
+        Oracle_MCS == "No" &
+        Perturbed_MCS == "Yes"
+      )
+  )
+
+
+# =========================================================
+# 6. Function to produce one perturbation table
+# =========================================================
+
+make_perturbation_table <- function(data, delta_value) {
+
+  table_data <-
+    data |>
+
+    filter(
+      dplyr::near(
+        Quantile_Error,
+        delta_value
+      )
+    ) |>
+
+    arrange(
+      Horizon_Number
+    ) |>
+
+    select(
+      Horizon_Display,
+
+      Nemenyi_Best,
+      Nemenyi_Set,
+      Oracle_Nemenyi,
+      Perturbed_Nemenyi,
+
+      MCS_Set,
+      Oracle_MCS,
+      Perturbed_MCS,
+
+      Highlight_Row
+    )
+
+
+  table_data |>
+
+    gt() |>
+
+    # -----------------------------------------------------
+    # Hide helper column
+    # -----------------------------------------------------
+
+    cols_hide(
+      columns = Highlight_Row
+    ) |>
+
+    # -----------------------------------------------------
+    # Column labels
+    # -----------------------------------------------------
+
+    cols_label(
+
+      Horizon_Display = "Horizon",
+
+      Nemenyi_Best = "Best-ranked",
+      Nemenyi_Set = "Comparison set",
+      Oracle_Nemenyi = "Oracle retained",
+      Perturbed_Nemenyi = "Perturbed retained",
+
+      MCS_Set = "Superior model set",
+      Oracle_MCS = "Oracle retained",
+      Perturbed_MCS = "Perturbed retained"
+    ) |>
+
+    # -----------------------------------------------------
+    # Procedure headings
+    # -----------------------------------------------------
+
+    tab_spanner(
+      label = "Friedman–Nemenyi",
+      columns = c(
+        Nemenyi_Best,
+        Nemenyi_Set,
+        Oracle_Nemenyi,
+        Perturbed_Nemenyi
+      )
+    ) |>
+
+    tab_spanner(
+      label = "Model Confidence Set",
+      columns = c(
+        MCS_Set,
+        Oracle_MCS,
+        Perturbed_MCS
+      )
+    ) |>
+
+    # -----------------------------------------------------
+    # Alignment
+    # -----------------------------------------------------
+
+    cols_align(
+      align = "center",
+      columns = c(
+        Horizon_Display,
+        Nemenyi_Best,
+        Oracle_Nemenyi,
+        Perturbed_Nemenyi,
+        Oracle_MCS,
+        Perturbed_MCS
+      )
+    ) |>
+
+    cols_align(
+      align = "left",
+      columns = c(
+        Nemenyi_Set,
+        MCS_Set
+      )
+    ) |>
+
+    # -----------------------------------------------------
+    # Column widths
+    # -----------------------------------------------------
+
+    cols_width(
+
+      Horizon_Display ~ pct(7),
+
+      Nemenyi_Best ~ pct(12),
+      Nemenyi_Set ~ pct(20),
+      Oracle_Nemenyi ~ pct(9),
+      Perturbed_Nemenyi ~ pct(9),
+
+      MCS_Set ~ pct(25),
+      Oracle_MCS ~ pct(9),
+      Perturbed_MCS ~ pct(9)
+    ) |>
+
+    # -----------------------------------------------------
+    # Bold Oracle wherever it appears
+    # -----------------------------------------------------
+
+    text_transform(
+
+      locations = cells_body(
+        columns = c(
+          Nemenyi_Best,
+          Nemenyi_Set,
+          MCS_Set
+        )
+      ),
+
+      fn = function(x) {
+
+        gsub(
+          "Oracle",
+          "<strong>Oracle</strong>",
+          x,
+          fixed = TRUE
+        )
+      }
+    ) |>
+
+    # -----------------------------------------------------
+    # Highlight entire relevant row
+    # -----------------------------------------------------
+
+    tab_style(
+
+      style = cell_fill(
+        color = "#FFF2CC"
+      ),
+
+      locations = cells_body(
+
+        columns = c(
+          Horizon_Display,
+
+          Nemenyi_Best,
+          Nemenyi_Set,
+          Oracle_Nemenyi,
+          Perturbed_Nemenyi,
+
+          MCS_Set,
+          Oracle_MCS,
+          Perturbed_MCS
+        ),
+
+        rows = Highlight_Row
+      )
+    ) |>
+
+    # -----------------------------------------------------
+    # Table note
+    # -----------------------------------------------------
+
+    tab_source_note(
+
+      source_note = md(
+        paste0(
+          "**Highlighted rows indicate cases where at least one ",
+          "procedure retains the perturbed forecast while excluding ",
+          "the known oracle.**"
+        )
+      )
+    ) |>
+
+    # -----------------------------------------------------
+    # General formatting
+    # -----------------------------------------------------
+
+    tab_options(
+
+      table.font.size = px(7),
+
+      data_row.padding = px(2),
+
+      column_labels.padding = px(3),
+
+      table.width = pct(100)
+    )
+}
+```
+
+#### Perturbation $\delta=-0.100$ {.unnumbered}
+
+```{r}
+#| label: tbl-appendix-perturbation-neg100
+#| echo: false
+#| warning: false
+#| message: false
+
+make_perturbation_table(
+  perturbation_appendix,
+  -0.100
+)
+```
+
+#### Perturbation $\delta=-0.050$ {.unnumbered}
+
+```{r}
+#| label: tbl-appendix-perturbation-neg050
+#| echo: false
+#| warning: false
+#| message: false
+
+make_perturbation_table(
+  perturbation_appendix,
+  -0.050
+)
+```
+
+#### Perturbation $\delta=-0.010$ {.unnumbered}
+
+```{r}
+#| label: tbl-appendix-perturbation-neg010
+#| echo: false
+#| warning: false
+#| message: false
+
+make_perturbation_table(
+  perturbation_appendix,
+  -0.010
+)
+```
+
+#### Perturbation $\delta=-0.005$ {.unnumbered}
+
+```{r}
+#| label: tbl-appendix-perturbation-neg005
+#| echo: false
+#| warning: false
+#| message: false
+
+make_perturbation_table(
+  perturbation_appendix,
+  -0.005
+)
+```
+
+#### Perturbation $\delta=-0.001$ {.unnumbered}
+
+```{r}
+#| label: tbl-appendix-perturbation-neg001
+#| echo: false
+#| warning: false
+#| message: false
+
+make_perturbation_table(
+  perturbation_appendix,
+  -0.001
+)
+```
+
+#### Perturbation $\delta=0.001$ {.unnumbered}
+
+```{r}
+#| label: tbl-appendix-perturbation-pos001
+#| echo: false
+#| warning: false
+#| message: false
+
+make_perturbation_table(
+  perturbation_appendix,
+  0.001
+)
+```
+
+#### Perturbation $\delta=0.005$ {.unnumbered}
+
+```{r}
+#| label: tbl-appendix-perturbation-pos005
+#| echo: false
+#| warning: false
+#| message: false
+
+make_perturbation_table(
+  perturbation_appendix,
+  0.005
+)
+```
+
+#### Perturbation $\delta=0.010$ {.unnumbered}
+
+```{r}
+#| label: tbl-appendix-perturbation-pos010
+#| echo: false
+#| warning: false
+#| message: false
+
+make_perturbation_table(
+  perturbation_appendix,
+  0.010
+)
+```
+
+#### Perturbation $\delta=0.050$ {.unnumbered}
+
+```{r}
+#| label: tbl-appendix-perturbation-pos050
+#| echo: false
+#| warning: false
+#| message: false
+
+make_perturbation_table(
+  perturbation_appendix,
+  0.050
+)
+```
+
+#### Perturbation $\delta=0.100$ {.unnumbered}
+
+```{r}
+#| label: tbl-appendix-perturbation-pos100
+#| echo: false
+#| warning: false
+#| message: false
+
+make_perturbation_table(
+  perturbation_appendix,
+  0.100
+)
+```
+
+@tbl-appendix-perturbation summarises how retention of the true oracle and perturbed forecast changes across perturbation magnitudes and forecast horizons for the Friedman–Nemenyi and MCS procedures.
+
+```{r}
+#| label: tbl-appendix-perturbation
+#| tbl-cap: "Summary of oracle and perturbed-forecast retention across perturbation magnitudes and forecast horizons."
+#| echo: false
+#| warning: false
+#| message: false
+
+library(dplyr)
+library(tidyr)
+library(stringr)
+library(gt)
+
+# ---------------------------------------------------------
+# 1. Load saved perturbation results
+# ---------------------------------------------------------
+
+perturbation_results <- readRDS(
+  file.path(
+    "research_refactor",
+    "data",
+    "quantile_error_sensitivity_tests.rds"
+  )
+)
+
+
+# ---------------------------------------------------------
+# 2. Extract Nemenyi results
+# ---------------------------------------------------------
+
+nemenyi_perturbation <-
+  perturbation_results$nemenyi_summary |>
+  mutate(
+    Horizon_Number =
+      as.numeric(
+        str_remove(
+          Horizon,
+          "H"
+        )
+      ),
+
+    # True oracle retained by Nemenyi
+    N_Oracle =
+      str_detect(
+        Models_Not_Significantly_Different_From_Best,
+        "(^|, )Oracle_GJRGARCH($|, )"
+      ),
+
+    # Perturbed forecast retained by Nemenyi
+    N_Perturbed =
+      str_detect(
+        Models_Not_Significantly_Different_From_Best,
+        "Oracle_GJRGARCH_Perturbed"
+      )
+  ) |>
+
+  filter(
+    Horizon_Number %in% 1:10
+  ) |>
+
+  select(
+    Quantile_Error,
+    Horizon,
+    N_Oracle,
+    N_Perturbed
+  )
+
+
+# ---------------------------------------------------------
+# 3. Extract MCS results
+# ---------------------------------------------------------
+
+mcs_perturbation <-
+  perturbation_results$mcs_summary |>
+  mutate(
+    Horizon_Number =
+      as.numeric(
+        str_remove(
+          Horizon,
+          "H"
+        )
+      ),
+
+    # True oracle retained by MCS
+    M_Oracle =
+      str_detect(
+        Included_Models,
+        "(^|, )Oracle_GJRGARCH($|, )"
+      ),
+
+    # Perturbed forecast retained by MCS
+    M_Perturbed =
+      str_detect(
+        Included_Models,
+        "Oracle_GJRGARCH_Perturbed"
+      )
+  ) |>
+
+  filter(
+    Horizon_Number %in% 1:10
+  ) |>
+
+  select(
+    Quantile_Error,
+    Horizon,
+    M_Oracle,
+    M_Perturbed
+  )
+
+
+# ---------------------------------------------------------
+# 4. Combine Nemenyi and MCS results
+# ---------------------------------------------------------
+
+perturbation_long <-
+  nemenyi_perturbation |>
+
+  left_join(
+    mcs_perturbation,
+    by = c(
+      "Quantile_Error",
+      "Horizon"
+    )
+  ) |>
+
+  mutate(
+
+    # Cell display order:
+    # 1. Nemenyi oracle
+    # 2. Nemenyi perturbed
+    # 3. MCS oracle
+    # 4. MCS perturbed
+
+    Result =
+      paste0(
+        if_else(N_Oracle, "✓", "–"),
+        " / ",
+        if_else(N_Perturbed, "✓", "–"),
+        " / ",
+        if_else(M_Oracle, "✓", "–"),
+        " / ",
+        if_else(M_Perturbed, "✓", "–")
+      ),
+
+    # Highlight when either procedure:
+    # excludes the true oracle AND
+    # retains the perturbed forecast
+
+    Highlight =
+      (!N_Oracle & N_Perturbed) |
+      (!M_Oracle & M_Perturbed)
+  )
+
+
+# ---------------------------------------------------------
+# 5. Reshape to Perturbation × Horizon
+# ---------------------------------------------------------
+
+perturbation_table <-
+  perturbation_long |>
+
+  select(
+    Quantile_Error,
+    Horizon,
+    Result
+  ) |>
+
+  pivot_wider(
+    names_from = Horizon,
+    values_from = Result
+  ) |>
+
+  arrange(
+    Quantile_Error
+  ) |>
+
+  select(
+    Quantile_Error,
+    H1,
+    H2,
+    H3,
+    H4,
+    H5,
+    H6,
+    H7,
+    H8,
+    H9,
+    H10
+  )
+
+
+# ---------------------------------------------------------
+# 6. Create GT table
+# ---------------------------------------------------------
+
+perturbation_gt <-
+  perturbation_table |>
+
+  gt() |>
+
+  # Display horizon headings as h = 1, ..., h = 10
+  cols_label(
+    Quantile_Error = "Perturbation",
+    H1  = "h = 1",
+    H2  = "h = 2",
+    H3  = "h = 3",
+    H4  = "h = 4",
+    H5  = "h = 5",
+    H6  = "h = 6",
+    H7  = "h = 7",
+    H8  = "h = 8",
+    H9  = "h = 9",
+    H10 = "h = 10"
+  ) |>
+
+  # Display perturbation values to three decimal places
+  fmt_number(
+    columns = Quantile_Error,
+    decimals = 3
+  ) |>
+
+  # Centre all columns
+  cols_align(
+    align = "center",
+    columns = everything()
+  )
+
+
+# ---------------------------------------------------------
+# 7. Highlight oracle-exclusion cases
+# ---------------------------------------------------------
+
+for (h in paste0("H", 1:10)) {
+
+  # Identify perturbation levels that should be highlighted
+  # for the current horizon
+  highlight_errors <-
+    perturbation_long |>
+
+    filter(
+      Horizon == h,
+      Highlight
+    ) |>
+
+    pull(
+      Quantile_Error
+    )
+
+
+  # Apply highlighting to the corresponding cells
+  perturbation_gt <-
+    perturbation_gt |>
+
+    tab_style(
+      style = cell_fill(
+        color = "#FFF2CC"
+      ),
+
+      locations = cells_body(
+        columns = all_of(h),
+        rows = Quantile_Error %in% highlight_errors
+      )
+    )
+}
+
+
+# ---------------------------------------------------------
+# 8. Add note and formatting
+# ---------------------------------------------------------
+
+perturbation_gt |>
+
+  tab_source_note(
+    source_note = md(
+      paste0(
+        "**Cell order:** Nemenyi oracle / Nemenyi perturbed / ",
+        "MCS oracle / MCS perturbed. ",
+        "✓ = retained; – = excluded. ",
+        "**Highlighted cells indicate that at least one procedure ",
+        "retains the perturbed forecast while excluding the true oracle.**"
+      )
+    )
+  ) |>
+
+  tab_options(
+    table.font.size = px(7),
+    data_row.padding = px(3),
+    column_labels.padding = px(3),
+    table.width = pct(100)
+  )
+```
+
+## Stress-test results across additional horizons {.unnumbered}
+
+The following tables report the stress-test results across forecast horizons
+$h = 1,\ldots,10$.
+
+### A.4.1 Evaluation sample size {.unnumbered}
+
+The following tables extend the evaluation-sample-size stress test across forecast horizons $h = 1,\ldots,10$.
+
+```{r}
+#| label: setup-appendix-evaluation-horizons
+#| echo: false
+#| warning: false
+#| message: false
+#| include: false
+
+library(dplyr)
+library(stringr)
+library(gt)
+
+
+# =========================================================
+# 1. Load saved results
+# =========================================================
+
+evaluation_results <- readRDS(
+  file.path(
+    "research_refactor",
+    "data",
+    "evaluation_sample_size_tests.rds"
+  )
+)
+
+
+# =========================================================
+# 2. Helper function for model names
+# =========================================================
+
+clean_evaluation_model_names <- function(x) {
+
+  x |>
+    str_replace_all(
+      "Oracle_GJRGARCH",
+      "Oracle"
+    ) |>
+    str_replace_all(
+      "gjrGARCH",
+      "Estimated GJR-GARCH"
+    ) |>
+    str_replace_all(
+      "sGARCH",
+      "GARCH"
+    ) |>
+    str_replace_all(
+      "eGARCH",
+      "EGARCH"
+    ) |>
+    str_replace_all(
+      "\\bHS\\b",
+      "Historical Simulation"
+    )
+}
+
+
+# =========================================================
+# 3. Friedman--Nemenyi results
+# =========================================================
+
+evaluation_nemenyi <-
+  evaluation_results$nemenyi_summary |>
+
+  mutate(
+
+    # Extract numerical horizon
+    Horizon_Number =
+      as.numeric(
+        str_remove(
+          Horizon,
+          "H"
+        )
+      ),
+
+    # Clean best-ranked model
+    Nemenyi_Best =
+      clean_evaluation_model_names(
+        Best_Model
+      ),
+
+    # Clean comparison set
+    Nemenyi_Set =
+      clean_evaluation_model_names(
+        Models_Not_Significantly_Different_From_Best
+      ),
+
+    # Is the known oracle retained?
+    Oracle_Nemenyi =
+      if_else(
+        str_detect(
+          Models_Not_Significantly_Different_From_Best,
+          "(^|, )Oracle_GJRGARCH($|, )"
+        ),
+        "Yes",
+        "No"
+      )
+  ) |>
+
+  # Keep h = 1 to h = 10
+  filter(
+    Horizon_Number %in% 1:10
+  ) |>
+
+  select(
+    Evaluation_Size,
+    Horizon,
+    Horizon_Number,
+
+    Nemenyi_Best,
+    Nemenyi_Set,
+
+    N_Nemenyi =
+      N_Not_Significantly_Different,
+
+    Oracle_Nemenyi
+  )
+
+
+# =========================================================
+# 4. Model Confidence Set results
+# =========================================================
+
+evaluation_mcs <-
+  evaluation_results$mcs_summary |>
+
+  mutate(
+
+    # Extract numerical horizon
+    Horizon_Number =
+      as.numeric(
+        str_remove(
+          Horizon,
+          "H"
+        )
+      ),
+
+    # Clean MCS superior set
+    MCS_Set =
+      clean_evaluation_model_names(
+        Included_Models
+      ),
+
+    # Is the known oracle retained?
+    Oracle_MCS =
+      if_else(
+        str_detect(
+          Included_Models,
+          "(^|, )Oracle_GJRGARCH($|, )"
+        ),
+        "Yes",
+        "No"
+      )
+  ) |>
+
+  # Keep h = 1 to h = 10
+  filter(
+    Horizon_Number %in% 1:10
+  ) |>
+
+  select(
+    Evaluation_Size,
+    Horizon,
+
+    MCS_Set,
+
+    N_MCS =
+      N_Included,
+
+    Oracle_MCS
+  )
+
+
+# =========================================================
+# 5. Combine Friedman--Nemenyi and MCS
+# =========================================================
+
+evaluation_appendix <-
+  evaluation_nemenyi |>
+
+  left_join(
+    evaluation_mcs,
+    by = c(
+      "Evaluation_Size",
+      "Horizon"
+    )
+  ) |>
+
+  arrange(
+    Evaluation_Size,
+    Horizon_Number
+  ) |>
+
+  mutate(
+
+    # Display horizon in thesis notation
+    Horizon_Display =
+      paste0(
+        "h = ",
+        Horizon_Number
+      )
+  )
+
+
+# =========================================================
+# 6. Function to create one table
+# =========================================================
+
+make_evaluation_table <- function(data, evaluation_size) {
+
+  table_data <-
+    data |>
+
+    filter(
+      Evaluation_Size == evaluation_size
+    ) |>
+
+    arrange(
+      Horizon_Number
+    ) |>
+
+    select(
+      Horizon_Display,
+
+      Nemenyi_Best,
+      Nemenyi_Set,
+      N_Nemenyi,
+      Oracle_Nemenyi,
+
+      MCS_Set,
+      N_MCS,
+      Oracle_MCS
+    )
+
+
+  table_data |>
+
+    gt() |>
+
+    # -----------------------------------------------------
+    # Column labels
+    # -----------------------------------------------------
+
+    cols_label(
+
+      Horizon_Display = "Horizon",
+
+      Nemenyi_Best = "Best-ranked",
+      Nemenyi_Set = "Comparison set",
+      N_Nemenyi = "No. retained",
+      Oracle_Nemenyi = "Oracle retained",
+
+      MCS_Set = "Superior model set",
+      N_MCS = "No. retained",
+      Oracle_MCS = "Oracle retained"
+    ) |>
+
+    # -----------------------------------------------------
+    # Friedman--Nemenyi heading
+    # -----------------------------------------------------
+
+    tab_spanner(
+      label = "Friedman–Nemenyi",
+      columns = c(
+        Nemenyi_Best,
+        Nemenyi_Set,
+        N_Nemenyi,
+        Oracle_Nemenyi
+      )
+    ) |>
+
+    # -----------------------------------------------------
+    # Model Confidence Set heading
+    # -----------------------------------------------------
+
+    tab_spanner(
+      label = "Model Confidence Set",
+      columns = c(
+        MCS_Set,
+        N_MCS,
+        Oracle_MCS
+      )
+    ) |>
+
+    # -----------------------------------------------------
+    # Alignment
+    # -----------------------------------------------------
+
+    cols_align(
+      align = "center",
+      columns = c(
+        Horizon_Display,
+        Nemenyi_Best,
+        N_Nemenyi,
+        Oracle_Nemenyi,
+        N_MCS,
+        Oracle_MCS
+      )
+    ) |>
+
+    cols_align(
+      align = "left",
+      columns = c(
+        Nemenyi_Set,
+        MCS_Set
+      )
+    ) |>
+
+    # -----------------------------------------------------
+    # Column widths
+    # -----------------------------------------------------
+
+    cols_width(
+
+      Horizon_Display ~ pct(7),
+
+      Nemenyi_Best ~ pct(12),
+      Nemenyi_Set ~ pct(18),
+      N_Nemenyi ~ pct(8),
+      Oracle_Nemenyi ~ pct(9),
+
+      MCS_Set ~ pct(27),
+      N_MCS ~ pct(8),
+      Oracle_MCS ~ pct(9)
+    ) |>
+
+    # -----------------------------------------------------
+    # Bold Oracle wherever it appears
+    # -----------------------------------------------------
+
+    text_transform(
+
+      locations = cells_body(
+        columns = c(
+          Nemenyi_Best,
+          Nemenyi_Set,
+          MCS_Set
+        )
+      ),
+
+      fn = function(x) {
+
+        gsub(
+          "Oracle",
+          "<strong>Oracle</strong>",
+          x,
+          fixed = TRUE
+        )
+      }
+    ) |>
+
+    # -----------------------------------------------------
+    # Highlight Nemenyi oracle exclusion
+    # -----------------------------------------------------
+
+    tab_style(
+
+      style = cell_fill(
+        color = "#FFF2CC"
+      ),
+
+      locations = cells_body(
+        columns = Oracle_Nemenyi,
+        rows = Oracle_Nemenyi == "No"
+      )
+    ) |>
+
+    # -----------------------------------------------------
+    # Highlight MCS oracle exclusion
+    # -----------------------------------------------------
+
+    tab_style(
+
+      style = cell_fill(
+        color = "#FFF2CC"
+      ),
+
+      locations = cells_body(
+        columns = Oracle_MCS,
+        rows = Oracle_MCS == "No"
+      )
+    ) |>
+
+    # -----------------------------------------------------
+    # Table note
+    # -----------------------------------------------------
+
+    tab_source_note(
+
+      source_note = md(
+        paste0(
+          "**Highlighted cells indicate that the known oracle ",
+          "is excluded from the corresponding comparison or ",
+          "superior model set.**"
+        )
+      )
+    ) |>
+
+    # -----------------------------------------------------
+    # General formatting
+    # -----------------------------------------------------
+
+    tab_options(
+
+      table.font.size = px(7),
+
+      data_row.padding = px(2),
+
+      column_labels.padding = px(3),
+
+      table.width = pct(100)
+    )
+}
+```
+
+#### Evaluation sample size $T = 100$ {.unnumbered}
+
+```{r}
+#| label: tbl-appendix-evaluation-100
+#| echo: false
+#| warning: false
+#| message: false
+
+make_evaluation_table(
+  evaluation_appendix,
+  100
+)
+```
+
+#### Evaluation sample size $T = 200$ {.unnumbered}
+
+```{r}
+#| label: tbl-appendix-evaluation-200
+#| echo: false
+#| warning: false
+#| message: false
+
+make_evaluation_table(
+  evaluation_appendix,
+  200
+)
+```
+
+#### Evaluation sample size $T = 300$ {.unnumbered}
+
+```{r}
+#| label: tbl-appendix-evaluation-300
+#| echo: false
+#| warning: false
+#| message: false
+
+make_evaluation_table(
+  evaluation_appendix,
+  300
+)
+```
+
+#### Evaluation sample size $T = 400$ {.unnumbered}
+
+```{r}
+#| label: tbl-appendix-evaluation-400
+#| echo: false
+#| warning: false
+#| message: false
+
+make_evaluation_table(
+  evaluation_appendix,
+  400
+)
+```
+
+#### Evaluation sample size $T = 500$ {.unnumbered}
+
+```{r}
+#| label: tbl-appendix-evaluation-500
+#| echo: false
+#| warning: false
+#| message: false
+
+make_evaluation_table(
+  evaluation_appendix,
+  500
+)
+```
+
+#### Evaluation sample size $T = 600$ {.unnumbered}
+
+```{r}
+#| label: tbl-appendix-evaluation-600
+#| echo: false
+#| warning: false
+#| message: false
+
+make_evaluation_table(
+  evaluation_appendix,
+  600
+)
+```
+
+#### Evaluation sample size $T = 700$ {.unnumbered}
+
+```{r}
+#| label: tbl-appendix-evaluation-700
+#| echo: false
+#| warning: false
+#| message: false
+
+make_evaluation_table(
+  evaluation_appendix,
+  700
+)
+```
+
+### A.4.2 Rolling-window size {.unnumbered}
+
+The following tables extend the rolling-window-size stress test across forecast horizons $h = 1,\ldots,10$.
+
+```{r}
+#| label: setup-appendix-rolling-horizons
+#| echo: false
+#| warning: false
+#| message: false
+#| include: false
+
+library(dplyr)
+library(stringr)
+library(gt)
+
+
+# =========================================================
+# 1. Load saved rolling-window results
+# =========================================================
+
+rolling_results <- readRDS(
+  file.path(
+    "research_refactor",
+    "data",
+    "rolling_window_sensitivity_tests.rds"
+  )
+)
+
+
+# =========================================================
+# 2. Helper function for model names
+# =========================================================
+
+clean_rolling_model_names <- function(x) {
+
+  x |>
+    str_replace_all(
+      "Oracle_GJRGARCH",
+      "Oracle"
+    ) |>
+    str_replace_all(
+      "gjrGARCH",
+      "Estimated GJR-GARCH"
+    ) |>
+    str_replace_all(
+      "sGARCH",
+      "GARCH"
+    ) |>
+    str_replace_all(
+      "eGARCH",
+      "EGARCH"
+    ) |>
+    str_replace_all(
+      "\\bHS\\b",
+      "Historical Simulation"
+    )
+}
+
+
+# =========================================================
+# 3. Friedman--Nemenyi results
+# =========================================================
+
+rolling_nemenyi <-
+  rolling_results$nemenyi_summary |>
+
+  mutate(
+
+    # Extract numerical horizon
+    Horizon_Number =
+      as.numeric(
+        str_remove(
+          Horizon,
+          "H"
+        )
+      ),
+
+    # Best-ranked model
+    Nemenyi_Best =
+      clean_rolling_model_names(
+        Best_Model
+      ),
+
+    # Nemenyi comparison set
+    Nemenyi_Set =
+      clean_rolling_model_names(
+        Models_Not_Significantly_Different_From_Best
+      ),
+
+    # Is the known oracle retained?
+    Oracle_Nemenyi =
+      if_else(
+        str_detect(
+          Models_Not_Significantly_Different_From_Best,
+          "(^|, )Oracle_GJRGARCH($|, )"
+        ),
+        "Yes",
+        "No"
+      )
+  ) |>
+
+  filter(
+    Horizon_Number %in% 1:10
+  ) |>
+
+  select(
+    Rolling_Window_Size,
+    Horizon,
+    Horizon_Number,
+
+    Nemenyi_Best,
+    Nemenyi_Set,
+
+    N_Nemenyi =
+      N_Not_Significantly_Different,
+
+    Oracle_Nemenyi
+  )
+
+
+# =========================================================
+# 4. Model Confidence Set results
+# =========================================================
+
+rolling_mcs <-
+  rolling_results$mcs_summary |>
+
+  mutate(
+
+    # Extract numerical horizon
+    Horizon_Number =
+      as.numeric(
+        str_remove(
+          Horizon,
+          "H"
+        )
+      ),
+
+    # MCS superior model set
+    MCS_Set =
+      clean_rolling_model_names(
+        Included_Models
+      ),
+
+    # Is the known oracle retained?
+    Oracle_MCS =
+      if_else(
+        str_detect(
+          Included_Models,
+          "(^|, )Oracle_GJRGARCH($|, )"
+        ),
+        "Yes",
+        "No"
+      )
+  ) |>
+
+  filter(
+    Horizon_Number %in% 1:10
+  ) |>
+
+  select(
+    Rolling_Window_Size,
+    Horizon,
+
+    MCS_Set,
+
+    N_MCS =
+      N_Included,
+
+    Oracle_MCS
+  )
+
+
+# =========================================================
+# 5. Combine Friedman--Nemenyi and MCS results
+# =========================================================
+
+rolling_appendix <-
+  rolling_nemenyi |>
+
+  left_join(
+    rolling_mcs,
+    by = c(
+      "Rolling_Window_Size",
+      "Horizon"
+    )
+  ) |>
+
+  arrange(
+    Rolling_Window_Size,
+    Horizon_Number
+  ) |>
+
+  mutate(
+
+    # Display horizon using thesis notation
+    Horizon_Display =
+      paste0(
+        "h = ",
+        Horizon_Number
+      )
+  )
+
+
+# =========================================================
+# 6. Function to create one rolling-window table
+# =========================================================
+
+make_rolling_table <- function(data, rolling_window) {
+
+  table_data <-
+    data |>
+
+    filter(
+      Rolling_Window_Size == rolling_window
+    ) |>
+
+    arrange(
+      Horizon_Number
+    ) |>
+
+    select(
+      Horizon_Display,
+
+      Nemenyi_Best,
+      Nemenyi_Set,
+      N_Nemenyi,
+      Oracle_Nemenyi,
+
+      MCS_Set,
+      N_MCS,
+      Oracle_MCS
+    )
+
+
+  table_data |>
+
+    gt() |>
+
+    # -----------------------------------------------------
+    # Column labels
+    # -----------------------------------------------------
+
+    cols_label(
+
+      Horizon_Display = "Horizon",
+
+      Nemenyi_Best = "Best-ranked",
+      Nemenyi_Set = "Comparison set",
+      N_Nemenyi = "No. retained",
+      Oracle_Nemenyi = "Oracle retained",
+
+      MCS_Set = "Superior model set",
+      N_MCS = "No. retained",
+      Oracle_MCS = "Oracle retained"
+    ) |>
+
+    # -----------------------------------------------------
+    # Friedman--Nemenyi heading
+    # -----------------------------------------------------
+
+    tab_spanner(
+      label = "Friedman–Nemenyi",
+      columns = c(
+        Nemenyi_Best,
+        Nemenyi_Set,
+        N_Nemenyi,
+        Oracle_Nemenyi
+      )
+    ) |>
+
+    # -----------------------------------------------------
+    # Model Confidence Set heading
+    # -----------------------------------------------------
+
+    tab_spanner(
+      label = "Model Confidence Set",
+      columns = c(
+        MCS_Set,
+        N_MCS,
+        Oracle_MCS
+      )
+    ) |>
+
+    # -----------------------------------------------------
+    # Alignment
+    # -----------------------------------------------------
+
+    cols_align(
+      align = "center",
+      columns = c(
+        Horizon_Display,
+        Nemenyi_Best,
+        N_Nemenyi,
+        Oracle_Nemenyi,
+        N_MCS,
+        Oracle_MCS
+      )
+    ) |>
+
+    cols_align(
+      align = "left",
+      columns = c(
+        Nemenyi_Set,
+        MCS_Set
+      )
+    ) |>
+
+    # -----------------------------------------------------
+    # Column widths
+    # -----------------------------------------------------
+
+    cols_width(
+
+      Horizon_Display ~ pct(7),
+
+      Nemenyi_Best ~ pct(12),
+      Nemenyi_Set ~ pct(18),
+      N_Nemenyi ~ pct(8),
+      Oracle_Nemenyi ~ pct(9),
+
+      MCS_Set ~ pct(27),
+      N_MCS ~ pct(8),
+      Oracle_MCS ~ pct(9)
+    ) |>
+
+    # -----------------------------------------------------
+    # Bold Oracle wherever it appears
+    # -----------------------------------------------------
+
+    text_transform(
+
+      locations = cells_body(
+        columns = c(
+          Nemenyi_Best,
+          Nemenyi_Set,
+          MCS_Set
+        )
+      ),
+
+      fn = function(x) {
+
+        gsub(
+          "Oracle",
+          "<strong>Oracle</strong>",
+          x,
+          fixed = TRUE
+        )
+      }
+    ) |>
+
+    # -----------------------------------------------------
+    # Highlight Nemenyi oracle exclusion
+    # -----------------------------------------------------
+
+    tab_style(
+
+      style = cell_fill(
+        color = "#FFF2CC"
+      ),
+
+      locations = cells_body(
+        columns = Oracle_Nemenyi,
+        rows = Oracle_Nemenyi == "No"
+      )
+    ) |>
+
+    # -----------------------------------------------------
+    # Highlight MCS oracle exclusion
+    # -----------------------------------------------------
+
+    tab_style(
+
+      style = cell_fill(
+        color = "#FFF2CC"
+      ),
+
+      locations = cells_body(
+        columns = Oracle_MCS,
+        rows = Oracle_MCS == "No"
+      )
+    ) |>
+
+    # -----------------------------------------------------
+    # Table note
+    # -----------------------------------------------------
+
+    tab_source_note(
+
+      source_note = md(
+        paste0(
+          "**Highlighted cells indicate that the known oracle ",
+          "is excluded from the corresponding comparison or ",
+          "superior model set.**"
+        )
+      )
+    ) |>
+
+    # -----------------------------------------------------
+    # General formatting
+    # -----------------------------------------------------
+
+    tab_options(
+
+      table.font.size = px(7),
+
+      data_row.padding = px(2),
+
+      column_labels.padding = px(3),
+
+      table.width = pct(100)
+    )
+}
+```
+
+#### Rolling-window size $W = 50$ {.unnumbered}
+
+```{r}
+#| label: tbl-appendix-rolling-50
+#| echo: false
+#| warning: false
+#| message: false
+
+make_rolling_table(
+  rolling_appendix,
+  50
+)
+```
+
+#### Rolling-window size $W = 75$ {.unnumbered}
+
+```{r}
+#| label: tbl-appendix-rolling-75
+#| echo: false
+#| warning: false
+#| message: false
+
+make_rolling_table(
+  rolling_appendix,
+  75
+)
+```
+
+#### Rolling-window size $W = 100$ {.unnumbered}
+
+```{r}
+#| label: tbl-appendix-rolling-100
+#| echo: false
+#| warning: false
+#| message: false
+
+make_rolling_table(
+  rolling_appendix,
+  100
+)
+```
+
+#### Rolling-window size $W = 125$ {.unnumbered}
+
+```{r}
+#| label: tbl-appendix-rolling-125
+#| echo: false
+#| warning: false
+#| message: false
+
+make_rolling_table(
+  rolling_appendix,
+  125
+)
+```
+
+#### Rolling-window size $W = 150$ {.unnumbered}
+
+```{r}
+#| label: tbl-appendix-rolling-150
+#| echo: false
+#| warning: false
+#| message: false
+
+make_rolling_table(
+  rolling_appendix,
+  150
+)
+```
+
+#### Rolling-window size $W = 175$ {.unnumbered}
+
+```{r}
+#| label: tbl-appendix-rolling-175
+#| echo: false
+#| warning: false
+#| message: false
+
+make_rolling_table(
+  rolling_appendix,
+  175
+)
+```
+
+#### Rolling-window size $W = 200$ {.unnumbered}
+
+```{r}
+#| label: tbl-appendix-rolling-200
+#| echo: false
+#| warning: false
+#| message: false
+
+make_rolling_table(
+  rolling_appendix,
+  200
+)
+```
+
+### A.4.3 Signal-to-noise ratio {.unnumbered}
+
+The following tables extend the signal-to-noise-ratio stress test across forecast horizons $h = 1,\ldots,10$.
+
+```{r}
+#| label: setup-appendix-snr-horizons
+#| echo: false
+#| warning: false
+#| message: false
+#| include: false
+
+library(dplyr)
+library(stringr)
+library(gt)
+
+
+# =========================================================
+# 1. Load saved SNR stress-test results
+# =========================================================
+
+omega_results <- readRDS(
+  file.path(
+    "research_refactor",
+    "data",
+    "omega_sensitivity_tests.rds"
+  )
+)
+
+
+# =========================================================
+# 2. Helper function for model names
+# =========================================================
+
+clean_omega_model_names <- function(x) {
+
+  x |>
+    str_replace_all(
+      "Oracle_GJRGARCH",
+      "Oracle"
+    ) |>
+    str_replace_all(
+      "gjrGARCH",
+      "Estimated GJR-GARCH"
+    ) |>
+    str_replace_all(
+      "sGARCH",
+      "GARCH"
+    ) |>
+    str_replace_all(
+      "eGARCH",
+      "EGARCH"
+    ) |>
+    str_replace_all(
+      "\\bHS\\b",
+      "Historical Simulation"
+    )
+}
+
+
+# =========================================================
+# 3. Friedman--Nemenyi results
+# =========================================================
+
+omega_nemenyi <-
+  omega_results$nemenyi_summary |>
+
+  mutate(
+
+    # Extract numerical horizon
+    Horizon_Number =
+      as.numeric(
+        str_remove(
+          Horizon,
+          "H"
+        )
+      ),
+
+    # Best-ranked model
+    Nemenyi_Best =
+      clean_omega_model_names(
+        Best_Model
+      ),
+
+    # Nemenyi comparison set
+    Nemenyi_Set =
+      clean_omega_model_names(
+        Models_Not_Significantly_Different_From_Best
+      ),
+
+    # Is the known oracle retained?
+    Oracle_Nemenyi =
+      if_else(
+        str_detect(
+          Models_Not_Significantly_Different_From_Best,
+          "(^|, )Oracle_GJRGARCH($|, )"
+        ),
+        "Yes",
+        "No"
+      )
+  ) |>
+
+  filter(
+    Horizon_Number %in% 1:10
+  ) |>
+
+  select(
+    Omega_Multiplier,
+    Horizon,
+    Horizon_Number,
+
+    Nemenyi_Best,
+    Nemenyi_Set,
+
+    N_Nemenyi =
+      N_Not_Significantly_Different,
+
+    Oracle_Nemenyi
+  )
+
+
+# =========================================================
+# 4. Model Confidence Set results
+# =========================================================
+
+omega_mcs <-
+  omega_results$mcs_summary |>
+
+  mutate(
+
+    # Extract numerical horizon
+    Horizon_Number =
+      as.numeric(
+        str_remove(
+          Horizon,
+          "H"
+        )
+      ),
+
+    # MCS superior model set
+    MCS_Set =
+      clean_omega_model_names(
+        Included_Models
+      ),
+
+    # Is the known oracle retained?
+    Oracle_MCS =
+      if_else(
+        str_detect(
+          Included_Models,
+          "(^|, )Oracle_GJRGARCH($|, )"
+        ),
+        "Yes",
+        "No"
+      )
+  ) |>
+
+  filter(
+    Horizon_Number %in% 1:10
+  ) |>
+
+  select(
+    Omega_Multiplier,
+    Horizon,
+
+    MCS_Set,
+
+    N_MCS =
+      N_Included,
+
+    Oracle_MCS
+  )
+
+
+# =========================================================
+# 5. Combine Friedman--Nemenyi and MCS results
+# =========================================================
+
+omega_appendix <-
+  omega_nemenyi |>
+
+  left_join(
+    omega_mcs,
+    by = c(
+      "Omega_Multiplier",
+      "Horizon"
+    )
+  ) |>
+
+  arrange(
+    Omega_Multiplier,
+    Horizon_Number
+  ) |>
+
+  mutate(
+
+    # Display horizons as h = 1, ..., h = 10
+    Horizon_Display =
+      paste0(
+        "h = ",
+        Horizon_Number
+      )
+  )
+
+
+# =========================================================
+# 6. Function to create one SNR-setting table
+# =========================================================
+
+make_omega_table <- function(data, omega_multiplier) {
+
+  table_data <-
+    data |>
+
+    filter(
+      dplyr::near(
+        Omega_Multiplier,
+        omega_multiplier
+      )
+    ) |>
+
+    arrange(
+      Horizon_Number
+    ) |>
+
+    select(
+      Horizon_Display,
+
+      Nemenyi_Best,
+      Nemenyi_Set,
+      N_Nemenyi,
+      Oracle_Nemenyi,
+
+      MCS_Set,
+      N_MCS,
+      Oracle_MCS
+    )
+
+
+  table_data |>
+
+    gt() |>
+
+    # -----------------------------------------------------
+    # Column labels
+    # -----------------------------------------------------
+
+    cols_label(
+
+      Horizon_Display = "Horizon",
+
+      Nemenyi_Best = "Best-ranked",
+      Nemenyi_Set = "Comparison set",
+      N_Nemenyi = "No. retained",
+      Oracle_Nemenyi = "Oracle retained",
+
+      MCS_Set = "Superior model set",
+      N_MCS = "No. retained",
+      Oracle_MCS = "Oracle retained"
+    ) |>
+
+    # -----------------------------------------------------
+    # Friedman--Nemenyi heading
+    # -----------------------------------------------------
+
+    tab_spanner(
+      label = "Friedman–Nemenyi",
+      columns = c(
+        Nemenyi_Best,
+        Nemenyi_Set,
+        N_Nemenyi,
+        Oracle_Nemenyi
+      )
+    ) |>
+
+    # -----------------------------------------------------
+    # Model Confidence Set heading
+    # -----------------------------------------------------
+
+    tab_spanner(
+      label = "Model Confidence Set",
+      columns = c(
+        MCS_Set,
+        N_MCS,
+        Oracle_MCS
+      )
+    ) |>
+
+    # -----------------------------------------------------
+    # Alignment
+    # -----------------------------------------------------
+
+    cols_align(
+      align = "center",
+      columns = c(
+        Horizon_Display,
+        Nemenyi_Best,
+        N_Nemenyi,
+        Oracle_Nemenyi,
+        N_MCS,
+        Oracle_MCS
+      )
+    ) |>
+
+    cols_align(
+      align = "left",
+      columns = c(
+        Nemenyi_Set,
+        MCS_Set
+      )
+    ) |>
+
+    # -----------------------------------------------------
+    # Column widths
+    # -----------------------------------------------------
+
+    cols_width(
+
+      Horizon_Display ~ pct(7),
+
+      Nemenyi_Best ~ pct(12),
+      Nemenyi_Set ~ pct(18),
+      N_Nemenyi ~ pct(8),
+      Oracle_Nemenyi ~ pct(9),
+
+      MCS_Set ~ pct(27),
+      N_MCS ~ pct(8),
+      Oracle_MCS ~ pct(9)
+    ) |>
+
+    # -----------------------------------------------------
+    # Bold Oracle wherever it appears
+    # -----------------------------------------------------
+
+    text_transform(
+
+      locations = cells_body(
+        columns = c(
+          Nemenyi_Best,
+          Nemenyi_Set,
+          MCS_Set
+        )
+      ),
+
+      fn = function(x) {
+
+        gsub(
+          "Oracle",
+          "<strong>Oracle</strong>",
+          x,
+          fixed = TRUE
+        )
+      }
+    ) |>
+
+    # -----------------------------------------------------
+    # Highlight Nemenyi oracle exclusion
+    # -----------------------------------------------------
+
+    tab_style(
+
+      style = cell_fill(
+        color = "#FFF2CC"
+      ),
+
+      locations = cells_body(
+        columns = Oracle_Nemenyi,
+        rows = Oracle_Nemenyi == "No"
+      )
+    ) |>
+
+    # -----------------------------------------------------
+    # Highlight MCS oracle exclusion
+    # -----------------------------------------------------
+
+    tab_style(
+
+      style = cell_fill(
+        color = "#FFF2CC"
+      ),
+
+      locations = cells_body(
+        columns = Oracle_MCS,
+        rows = Oracle_MCS == "No"
+      )
+    ) |>
+
+    # -----------------------------------------------------
+    # Table note
+    # -----------------------------------------------------
+
+    tab_source_note(
+
+      source_note = md(
+        paste0(
+          "**Highlighted cells indicate that the known oracle ",
+          "is excluded from the corresponding comparison or ",
+          "superior model set.**"
+        )
+      )
+    ) |>
+
+    # -----------------------------------------------------
+    # General formatting
+    # -----------------------------------------------------
+
+    tab_options(
+
+      table.font.size = px(7),
+
+      data_row.padding = px(2),
+
+      column_labels.padding = px(3),
+
+      table.width = pct(100)
+    )
+}
+```
+
+#### $m_k = 0.1$ {.unnumbered}
+
+```{r}
+#| label: tbl-appendix-snr-01
+#| echo: false
+#| warning: false
+#| message: false
+
+make_omega_table(
+  omega_appendix,
+  0.1
+)
+```
+
+#### $m_k = 1$ {.unnumbered}
+
+```{r}
+#| label: tbl-appendix-snr-1
+#| echo: false
+#| warning: false
+#| message: false
+
+make_omega_table(
+  omega_appendix,
+  1
+)
+```
+
+#### $m_k = 10$ {.unnumbered}
+
+```{r}
+#| label: tbl-appendix-snr-10
+#| echo: false
+#| warning: false
+#| message: false
+
+make_omega_table(
+  omega_appendix,
+  10
+)
+```
+
+#### $m_k = 100$ {.unnumbered}
+
+```{r}
+#| label: tbl-appendix-snr-100
+#| echo: false
+#| warning: false
+#| message: false
+
+make_omega_table(
+  omega_appendix,
+  100
+)
+```
+
+#### $m_k = 1000$ {.unnumbered}
+
+```{r}
+#| label: tbl-appendix-snr-1000
+#| echo: false
+#| warning: false
+#| message: false
+
+make_omega_table(
+  omega_appendix,
+  1000
+)
+```
+
+#### $m_k = 10000$ {.unnumbered}
+
+```{r}
+#| label: tbl-appendix-snr-10000
+#| echo: false
+#| warning: false
+#| message: false
+
+make_omega_table(
+  omega_appendix,
+  10000
+)
+```
