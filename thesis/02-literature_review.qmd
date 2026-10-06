@@ -2,7 +2,7 @@
 
 ## Value-at-Risk (VaR) and tail-risk forecasting
 
-Value-at-Risk (VaR) is a quantile-based measure of downside financial risk. Some studies instead report VaR as a positive loss amount using the upper tail of a loss distribution ($L = -R$); throughout this thesis, VaR is defined on the conditional return distribution, occupying the lower (left) tail, and may therefore take a negative value. Let $R_{t+1}$ denote the return over the next period and let $\mathcal{F}_t$ represent the information available at time $t$. For a lower-tail probability $\tau$, the one-step-ahead VaR forecast can be defined as
+Value-at-Risk (VaR) is a quantile-based measure of downside financial risk. Some studies instead report VaR as a positive loss amount using the upper tail of a loss distribution; throughout this thesis, VaR is defined on the conditional return distribution, occupying the lower (left) tail, and may therefore take a negative value. Let $R_{t+1}$ denote the return over the next period and let $\mathcal{F}_t$ represent the information available at time $t$. For a lower-tail probability $\tau$, the one-step-ahead VaR forecast can be defined as
 
 $$
 \operatorname{VaR}_{\tau,t+1}
@@ -29,126 +29,15 @@ The time-varying nature of financial returns is particularly important for VaR f
 
 A further challenge arises from the fact that VaR focuses on relatively rare observations in the lower tail of the distribution. For example, at the 95% confidence level, only approximately 5% of observations are expected to fall below the VaR threshold. Consequently, relatively few observations are available to inform estimation of the relevant tail quantile. This problem can be particularly important when the estimation sample is limited or when extreme observations have a strong influence on the estimated tail. As a result, VaR forecast accuracy depends not only on how changing market conditions are captured, but also on how the relevant tail quantile is estimated.
 
-Different forecasting approaches deal with these features in different ways. Historical simulation estimates the relevant return quantile directly from a sample of past observations, which may be updated using either a rolling or an expanding window, while Generalized Autoregressive Conditional Heteroskedasticity (GARCH) models explicitly model time-varying conditional volatility and use this information to generate VaR forecasts. Because these approaches rely on different assumptions and use historical information differently, they may produce different VaR forecasts even when applied to the same return series [@kuester2006].
+Different forecasting approaches deal with these features in different ways. Historical simulation estimates the relevant return quantile directly from a sample of past observations, which may be updated using either a rolling or an expanding window, while Generalized Autoregressive Conditional Heteroskedasticity (GARCH) models explicitly model time-varying conditional volatility and use this information to generate VaR forecasts. Since these approaches rely on different assumptions and use historical information differently, they may produce different VaR forecasts even when applied to the same return series [@kuester2006]. The forecasting approaches used in this thesis and their implications for VaR estimation are discussed in @sec-VaR-forecasting-approaches.
 
-A further feature of VaR is that it identifies the location of a tail threshold but does not describe the magnitude of returns beyond that threshold [@embrechts2004qrm]. A return that falls slightly below the VaR forecast and an extremely large negative return are both recorded as VaR violations, although their economic severity may be very different. Violation rates therefore provide useful information about VaR calibration but do not fully describe the quality of a quantile forecast. Loss functions designed for quantile forecasts, such as pinball loss, provide an additional way to evaluate forecast performance [@gneiting2011; @giacomini2005].
+A further feature of VaR is that it identifies the location of a tail threshold but does not describe the magnitude of returns beyond that threshold [@embrechts2004qrm]. A return that falls slightly below the VaR forecast and an extremely large negative return are both recorded as VaR violations, although their economic severity may be very different. Violation rates therefore provide useful information about calibration, but calibration represents only one aspect of forecast quality. A VaR forecast is well calibrated when the observed frequency of violations is consistent with the nominal tail probability. However, two competing forecasts may both be well calibrated while differing in how informative or sharp their predicted quantiles are. Among forecasts that achieve appropriate calibration, the sharper forecast is generally preferred because it provides a more precise characterisation of the target quantile.
 
-The properties of financial returns and the difficulty of forecasting their lower tail therefore motivate the use of competing VaR forecasting approaches, which are outlined in the next section.
-
-## VaR forecasting approaches
-
-A range of methods have been developed to forecast VaR, differing in how they use historical information and represent the distribution of future returns. Two broad approaches considered in this thesis are historical simulation and GARCH-type volatility models which lead to different forecast behaviour.
-
-### Historical simulation
-
-Historical simulation (HS) is a non-parametric approach to VaR forecasting that uses the empirical distribution of past returns. Rather than specifying a probability distribution or estimating a volatility model, HS assumes that the empirical distribution of past returns provides useful information about the distribution of future returns. For a lower-tail probability $\tau$, the VaR forecast is obtained from the empirical $\tau$-quantile of the returns contained in the estimation sample.
-
-If the historical returns available at time $t$ are denoted by $R_{t-m+1}, \ldots, R_t,$ where $m$ is the estimation-window length, the one-step-ahead historical simulation VaR forecast can be expressed as
-
-$$
-\widehat{\operatorname{VaR}}_{\tau,t+1}^{HS}
-=
-\widehat{F}_{t,m}^{-1}(\tau),
-$$
-
-where $\widehat{F}_{t,m}^{-1}(\tau)$ is the empirical $\tau$-quantile calculated from the historical sample.
-
-An important advantage of historical simulation is its simplicity. It does not require an explicit assumption about the distribution of returns and can therefore preserve characteristics observed in the data, such as skewness and heavy tails. Historical simulation can also be updated using either a rolling or an expanding estimation window as new observations become available.
-
-However, the method also has important limitations. Because the forecast is determined directly by past observations, its ability to respond to changing market conditions depends strongly on the composition and length of the estimation sample. A longer estimation window provides more observations for estimating the tail quantile but may include older observations that are less representative of current market conditions. In contrast, a shorter window may respond more quickly to recent changes but provides fewer observations for estimating an extreme quantile. These trade-offs make estimation-window selection a critical consideration in historical simulation — a challenge further compounded by the fact that standard HS treats all observations equally regardless of recency and cannot extrapolate beyond the most extreme return observed in the estimation sample.
-
-### GARCH-type models
-
-Generalized Autoregressive Conditional Heteroskedasticity (GARCH) models provide a parametric approach to modelling time-varying volatility in financial returns. The GARCH framework developed by Bollerslev extends the earlier ARCH model by allowing current conditional variance to depend on both past squared innovations and past conditional variance [@bollerslev1986].
-
-A general return process for the GARCH-type models considered in this thesis can be written as $R_t = \mu_t + \varepsilon_t,$ with $\varepsilon_t = \sigma_t z_t,$ where $\mu_t$ denotes the conditional mean, $\sigma_t^2$ denotes the conditional variance, and $z_t$ is a standardised innovation with $E(z_t)=0$ and $\operatorname{Var}(z_t)=1$. The distribution of $z_t$ is specified separately and may be normal or heavy-tailed, such as a standardised Student-$t$ distribution.
-
-Once the conditional mean and volatility have been estimated, the one-step-ahead VaR forecast can be expressed as
-
-$$
-\widehat{\operatorname{VaR}}_{\tau,t+1}
-=
-\widehat{\mu}_{t+1}
-+
-\widehat{\sigma}_{t+1}q_{\tau},
-$$
-
-where $q_{\tau}$ is the $\tau$-quantile of the assumed standardised innovation distribution. Different GARCH-type specifications therefore generate VaR forecasts through differences in their volatility dynamics and, where applicable, their assumed innovation distribution.
-
-#### Standard GARCH
-
-A standard GARCH(1,1) model specifies the conditional variance as
-
-$$
-\sigma_t^2
-=
-\omega
-+
-\alpha \varepsilon_{t-1}^2
-+
-\beta \sigma_{t-1}^2.
-$$
-
-In this specification, $\omega$ represents the baseline component of conditional variance, $\alpha$ measures the response of volatility to recent shocks, and $\beta$ captures the persistence of past volatility [@bollerslev1986]. The restrictions $\omega>0$, $\alpha\geq0$ and $\beta\geq0$ are commonly imposed to ensure a positive conditional variance. The sum $\alpha+\beta$ measures the persistence of volatility, with values closer to one indicating that the effects of volatility shocks decay more slowly over time. For a covariance-stationary GARCH(1,1) process, $\alpha+\beta<1$ is typically required.
-
-The standard GARCH model is useful for capturing volatility clustering and persistence. However, because the shock term enters through $\varepsilon_{t-1}^2$, positive and negative shocks of the same magnitude have the same effect on future volatility. This symmetric treatment motivated the development of asymmetric extensions such as EGARCH and GJR-GARCH.
-
-#### EGARCH model
-
-The Exponential GARCH (EGARCH) model was introduced by Nelson to allow volatility to respond asymmetrically to positive and negative shocks [@nelson1991]. Unlike the standard GARCH model, EGARCH models the logarithm of conditional variance. A common EGARCH(1,1) specification is
-
-$$
-\log(\sigma_t^2)
-=
-\omega
-+
-\beta\log(\sigma_{t-1}^2)
-+
-\alpha
-\left(
-|z_{t-1}|-E|z_{t-1}|
-\right)
-+
-\gamma z_{t-1},
-$$
-
-where $z_{t-1}=\varepsilon_{t-1}/\sigma_{t-1}$ is the standardised innovation. The centred term $|z_{t-1}|-E|z_{t-1}|$ measures the magnitude of the previous shock relative to its expected magnitude. The parameter $\alpha$ determines how this shock magnitude affects future volatility. In contrast, the parameter $\gamma$ captures the asymmetric response of volatility to the sign of the shock. Under the specification used here, $\gamma<0$ implies that negative shocks increase future volatility more than positive shocks of the same magnitude, while $\gamma=0$ implies no sign asymmetry. A larger absolute value of $\gamma$ indicates a stronger asymmetric response.
-
-Since EGARCH models the logarithm of conditional variance, the resulting conditional variance remains positive without requiring the same non-negativity restrictions used in the standard GARCH specification solely to ensure a positive variance. This also allows coefficients in the volatility equation to take negative values without implying a negative conditional variance. Together with its ability to capture asymmetric shock responses, this makes EGARCH useful for modelling financial returns in which adverse market movements may generate stronger volatility responses than positive movements of similar magnitude.
-
-#### GJR-GARCH model
-
-The GJR-GARCH model, introduced by Glosten, Jagannathan and Runkle, extends the standard GARCH framework by allowing conditional volatility to respond differently to positive and negative shocks [@glosten1993]. A common GJR-GARCH(1,1) specification is
-
-$$
-\sigma_t^2
-=
-\omega
-+
-\alpha \varepsilon_{t-1}^2
-+
-\gamma
-\mathbf{1}(\varepsilon_{t-1}<0)
-\varepsilon_{t-1}^2
-+
-\beta \sigma_{t-1}^2,
-$$
-
-where $\mathbf{1}(\varepsilon_{t-1}<0)$ is an indicator function that equals one when the previous innovation is negative and zero otherwise. The parameter $\alpha$ captures the effect of the magnitude of the previous shock, $\beta$ captures volatility persistence, and $\gamma$ captures the additional effect of a negative shock on future volatility.
-
-For a positive shock, the indicator term equals zero, so the effect of the shock on conditional variance is $\alpha \varepsilon_{t-1}^2,$ whereas negative shock would have total effect of the shock $(\alpha+\gamma)\varepsilon_{t-1}^2.$
-
-Therefore, when $\gamma>0$, negative shocks increase future volatility more than positive shocks of the same magnitude. When $\gamma=0$, the asymmetric term disappears and the specification reduces to the standard symmetric GARCH(1,1) form. A larger positive value of $\gamma$ indicates a stronger asymmetric response to negative shocks.
-
-Unlike EGARCH, GJR-GARCH models conditional variance directly rather than modelling its logarithm. As a result, parameter restrictions are generally required to ensure that the conditional variance remains non-negative. In the common specification above, conditions such as $\omega>0$, $\alpha\geq0$, $\beta\geq0$, and $\alpha+\gamma\geq0$ are typically imposed.
-
-The GJR-GARCH model is useful in financial return modelling because it can capture the tendency for adverse market movements to generate stronger increases in volatility than positive movements of similar magnitude. In this thesis, GJR-GARCH is particularly important because it is used within the controlled simulation framework, with its specific parameterisation and role as the oracle data-generating process described in Chapter 4.
-
-Overall, historical simulation and GARCH-type models provide different mechanisms for generating VaR forecasts. Historical simulation relies directly on the empirical distribution of past returns, whereas GARCH-type models construct VaR forecasts through an explicit model of conditional volatility and an assumed innovation distribution. The standard GARCH, EGARCH and GJR-GARCH specifications further differ in how they represent volatility persistence and asymmetry. These differences create a useful set of competing VaR forecasts for examining the forecast-evaluation and model-comparison procedures considered in the following sections.
+This distinction motivates the use of loss functions for quantile forecast evaluation. A consistent quantile loss function, such as the pinball loss, evaluates forecasts using both the location of the predicted quantile and the realised outcome, thereby providing a basis for comparing forecasts beyond violation frequency alone [@gneiting2011; @giacomini2005]. In this thesis, VaR calibration provide complementary information: violation rates are used to assess whether forecasts achieve the intended tail coverage, while pinball loss is used to compare their overall quantile forecast performance.
 
 ## Evaluation of VaR forecasts
 
-### VaR calibration and violation rates
+### VaR calibration and violation rates {#sec-var-calibration}
 
 An important aspect of VaR forecast evaluation is calibration. For a correctly calibrated lower-tail VaR forecast at quantile level $\tau$, the proportion of realised returns falling below the forecast VaR threshold should be approximately equal to $\tau$. A VaR violation at time $t$ can be represented by the indicator
 
@@ -174,7 +63,7 @@ For a correctly calibrated VaR forecast, $\widehat{p}$ should be close to the ta
 
 Formal VaR backtesting procedures examine whether observed violations are consistent with the intended coverage level. The unconditional coverage test of Kupiec assesses whether the overall violation frequency is consistent with the target probability, while the conditional coverage framework of Christoffersen additionally considers whether violations occur independently through time [@kupiec1995; @christoffersen1998]. These approaches provide useful information about forecast calibration, but they do not by themselves measure the relative predictive performance of competing VaR forecasts.
 
-### Quantile forecast evaluation and loss-based comparison
+### Quantile forecast evaluation and loss-based comparison {#sec-pinball-loss}
 
 Although violation rates provide information about VaR calibration, they use only whether the realised return falls above or below the forecast threshold. They do not account for the magnitude of the difference between the realised return and the quantile forecast. When several VaR models are compared, a loss function provides a numerical measure of forecast performance for each model at each point in time.
 
@@ -183,8 +72,8 @@ Because VaR is a quantile forecast, its evaluation requires a scoring function t
 $$
 L_{\tau}
 \left(
-R_t,
-\widehat{\operatorname{VaR}}_{\tau,t}
+R,
+\widehat{\operatorname{VaR}}_{\tau}
 \right)
 =
 \left[
@@ -192,40 +81,17 @@ R_t,
 -
 \mathbf{1}
 \left\{
-R_t<
-\widehat{\operatorname{VaR}}_{\tau,t}
+R<
+\widehat{\operatorname{VaR}}_{\tau}
 \right\}
 \right]
 \left(
-R_t-
-\widehat{\operatorname{VaR}}_{\tau,t}
+R-
+\widehat{\operatorname{VaR}}_{\tau}
 \right).
 $$
 
-The pinball loss is asymmetric because errors on the two sides of the VaR forecast receive different weights. If the realised return is above or equal to the VaR forecast, so that $R_t\geq\widehat{\operatorname{VaR}}_{\tau,t}$, the loss becomes
-
-$$
-L_{\tau}
-=
-\tau
-\left(
-R_t-
-\widehat{\operatorname{VaR}}_{\tau,t}
-\right).
-$$
-
-If the realised return falls below the VaR forecast, so that $R_t<\widehat{\operatorname{VaR}}_{\tau,t}$, the loss becomes
-
-$$
-L_{\tau}
-=
-(1-\tau)
-\left(
-\widehat{\operatorname{VaR}}_{\tau,t}
--
-R_t
-\right).
-$$
+The pinball loss is asymmetric because errors on the two sides of the VaR forecast receive different weights. When the realised return is above or equal to the VaR forecast $(R_t\geq\widehat{\operatorname{VaR}}_{\tau})$, the loss becomes $\tau\left(R-\widehat{\operatorname{VaR}}_{\tau}\right).$ whereas when the realised return falls below the VaR forecast $(R_t<\widehat{\operatorname{VaR}}_{\tau})$, the loss becomes $(1-\tau)\left(\widehat{\operatorname{VaR}}_{\tau}-R\right).$
 
 For a 95% VaR forecast expressed as the 5% return quantile, $\tau=0.05$. A return falling below the VaR threshold therefore receives a weight of $1-\tau=0.95$, whereas an observation above the threshold receives a weight of $\tau=0.05$. This asymmetry reflects the objective of accurately forecasting a lower-tail quantile rather than the centre of the return distribution.
 
@@ -307,37 +173,31 @@ An important feature of the DM test is that it uses the numerical magnitude of t
 
 ### Wilcoxon signed-rank test
 
-The Wilcoxon signed-rank test provides a non-parametric alternative for comparing paired observations [@wilcoxon1945]. When applied to forecast evaluation, the paired observations can be represented by the loss differentials $d_{ij,t}=L_{i,t}-L_{j,t},\qquad t=1,\ldots,T.$
-
-Rather than using the raw numerical values of these differences directly, the Wilcoxon procedure ranks their absolute magnitudes. After zero differences are removed, the absolute values $|d_{ij,t}|$
-
-are ranked from smallest to largest, and the sign of the original difference is then attached to each rank. The procedure assesses whether the positive and negative ranked differences are sufficiently balanced around zero.
+The Wilcoxon signed-rank test provides a non-parametric alternative for comparing paired observations [@wilcoxon1945]. When applied to forecast evaluation, the paired observations can be represented by the loss differentials $d_{ij,t}=L_{i,t}-L_{j,t},\qquad t=1,\ldots,T.$ Rather than using the raw numerical values of these differences directly, the Wilcoxon procedure ranks their absolute magnitudes. After zero differences are removed, the absolute values $|d_{ij,t}|$ are ranked from smallest to largest, and the sign of the original difference is then attached to each rank. The procedure assesses whether the positive and negative ranked differences are sufficiently balanced around zero.
 
 In its classical form, the null hypothesis can be interpreted as the paired difference distribution being centred around zero, subject to the assumptions of the signed-rank procedure. Evidence against this null suggests a systematic difference between the predictive performance of the two models.
 
-Because the Wilcoxon procedure operates on ranks, the exact magnitude of an extreme loss difference has less influence than it would in a procedure based directly on the raw loss values. For example, an unusually large loss differential receives the largest rank, but its numerical value does not enter the test proportionally. This can make the procedure less sensitive to extreme numerical observations and departures from normality.
+Because the Wilcoxon procedure operates on ranks, the exact magnitude of an extreme loss difference has less influence than it would in a procedure based directly on the raw loss values. For example, an unusually large loss differential receives the largest rank, but its numerical value does not enter the test proportionally. This can make the procedure less sensitive to extreme numerical observations and avoids requiring the paired differences themselves to follow a normal distribution.
 
 In addition, the classical Wilcoxon signed-rank test assumes that the paired differences are approximately symmetric and that the observations satisfy the usual independence conditions. These assumptions require particular care when the test is applied to time-ordered forecast losses, where serial dependence may be present.
 
 ### Comparison of pairwise procedures
 
-The Diebold-Mariano and Wilcoxon signed-rank tests therefore provide two different perspectives on pairwise forecast comparison. The DM test works directly with forecast-loss differentials and evaluates whether their expected value differs from zero. In contrast, the Wilcoxon procedure transforms the paired loss differences into signed ranks and evaluates whether these ranked differences show a systematic tendency in one direction.
-
-This distinction is particularly relevant when forecast losses are asymmetric, heavy-tailed or contain extreme observations. A loss-based procedure retains information about the magnitude of performance differences, whereas a rank-based procedure reduces the influence of unusually large numerical values at the cost of discarding some magnitude information. The two approaches may therefore produce different conclusions even when applied to the same pair of forecasting models.
+The Diebold-Mariano and Wilcoxon signed-rank tests therefore provide two different perspectives on pairwise forecast comparison. The DM test works directly with forecast-loss differentials and evaluates whether their expected value differs from zero. In contrast, the Wilcoxon procedure transforms the paired differences into ranks and evaluates whether these ranked differences show systematic evidence of a shift. For the DM test, substantial asymmetry in the loss differential may slow convergence to its asymptotic normal distribution, making the normal approximation less accurate in finite samples. This consideration is particularly relevant when pinball loss is used because of its asymmetric treatment of forecast errors. The rank-based Wilcoxon procedure reduces the influence of unusually large numerical differences, although it does so at the cost of discarding some information about their magnitude. The two approaches may therefore exhibit different finite-sample behaviour and produce different conclusions even when applied to the same pair of forecasting models.
 
 Pairwise procedures are useful when two forecasting models are being compared. However, when several models are evaluated simultaneously, separate pairwise tests become less convenient and raise multiple-testing concerns. This motivates the use of multiple-model comparison procedures.
 
-## Multiple-model comparison
+## Multiple-model comparison {#sec-multiple-comparison}
 
 When more than two forecasting models are evaluated simultaneously, the comparison problem becomes more complicated than in a pairwise setting. With $M$ competing models, the number of possible pairwise comparisons is$\frac{M(M-1)}{2}.$ For example, five competing models generate ten pairwise comparisons, while ten models generate forty-five. Conducting a separate hypothesis test for every pair increases the number of statistical decisions being made and can increase the probability of obtaining at least one false rejection across the collection of tests which commonly referred to as the multiple-testing problem [@demsar2006].
 
 Multiple-model comparison procedures provide a more systematic framework for evaluating several competing models simultaneously. The two procedures that form the main focus of this thesis are the Nemenyi post-hoc procedure and the Model Confidence Set (MCS). These procedures differ substantially in how they use forecast-loss information. The Nemenyi procedure is based on model ranks and is commonly applied following the Friedman test, whereas MCS works more directly with forecast-loss differentials and sequentially eliminates models that are found to be inferior [@demsar2006; @hansen2011].
 
-### Friedman test
+### Friedman test {#sec-friedman}
 
 The Friedman test provides a non-parametric approach for assessing whether several competing models exhibit the same overall performance [@demsar2006]. Rather than comparing the numerical magnitude of forecast losses directly, the procedure ranks the competing models within each evaluation unit.
 
-Suppose $M$ models are compared across $N$ evaluation units. Within each unit, the model with the smallest loss receives rank 1, the model with the second-smallest loss receives rank 2, and so forth. If ties occur, the tied models are assigned their average rank. Let $r_{i,n}$ denote the rank of model $i$ in evaluation unit $n$. The average rank of model $i$ is then $\bar{R}_i=\frac{1}{N}\sum_{n=1}^{N}r_{i,n},$ where a smaller average rank therefore indicates better relative forecast performance.
+Suppose $M$ models are compared across $T$ evaluation units. Within each unit, the model with the smallest loss receives rank 1, the model with the second-smallest loss receives rank 2, and so forth. If ties occur, the tied models are assigned their average rank. Let $r_{i,n}$ denote the rank of model $i$ in evaluation unit $t$. The average rank of model $i$ is then $\bar{R}_i=\frac{1}{T}\sum_{t=1}^{T}r_{i,t},$ where a smaller average rank therefore indicates better relative forecast performance.
 
 The Friedman test evaluates the null hypothesis that the competing models have equivalent ranking performance,
 
@@ -357,7 +217,7 @@ A commonly used Friedman statistic is
 $$
 \chi_F^2
 =
-\frac{12N}{M(M+1)}
+\frac{12T}{M(M+1)}
 \left[
 \sum_{i=1}^{M}\bar{R}_i^2
 -
@@ -375,7 +235,7 @@ A sufficiently large value of the test statistic, corresponding to a sufficientl
 
 However, rejection of the Friedman null does not identify which particular models differ. It only provides an overall or omnibus test of equality. A post-hoc multiple-comparison procedure such as Nemenyi post-hoc procedure is therefore required to determine which model pairs exhibit sufficiently different average ranks.
 
-### Nemenyi post-hoc procedure
+### Nemenyi post-hoc procedure {#sec-nemenyi}
 
 The Nemenyi post-hoc procedure compares the average ranks of competing models after evidence of an overall difference has been established by the Friedman test [@demsar2006]. For each pair of models $i$ and $j$, the procedure tests whether their underlying average ranking performances are equal. The null and two-sided alternative hypotheses are
 
@@ -401,11 +261,11 @@ CD
 q_{\alpha}
 \sqrt{
 \frac{M(M+1)}
-{6N}
+{6T}
 },
 $$
 
-where $M$ is the number of competing models, $N$ is the number of evaluation units, and $q_{\alpha}$ is the appropriate Nemenyi critical value for the chosen significance level [@demsar2006].
+where $M$ is the number of competing models, $T$ is the number of evaluation units, and $q_{\alpha}$ is the appropriate Nemenyi critical value for the chosen significance level [@demsar2006].
 
 The null hypothesis for models $i$ and $j$ is rejected when
 
@@ -419,9 +279,9 @@ The Nemenyi procedure therefore evaluates model performance through relative ran
 
 This rank-based structure has both advantages and limitations. Because unusually large numerical losses are converted into ranks, extreme loss values have less direct influence on the comparison. However, ranking also discards information about the size of the differences between model losses, which may reduce the ability of the procedure to distinguish models when meaningful differences in loss magnitude are not consistently reflected in their rankings.
 
-The critical difference depends on both the number of competing models $M$ and the number of evaluation units $N$. Increasing the number of models generally increases the threshold required to identify significant differences, while increasing the number of evaluation units reduces the critical difference and can make persistent ranking differences easier to detect. These properties make the behaviour of the Nemenyi procedure potentially sensitive to the design of the forecast-evaluation setting.
+The critical difference depends on both the number of competing models $M$ and the number of evaluation units $T$. Increasing the number of models generally increases the threshold required to identify significant differences, while increasing the number of evaluation units reduces the critical difference and can make persistent ranking differences easier to detect. These properties make the behaviour of the Nemenyi procedure potentially sensitive to the design of the forecast-evaluation setting.
 
-### Model Confidence Set
+### Model Confidence Set {#sec-mcs}
 
 The Model Confidence Set (MCS), introduced by Hansen, Lunde and Nason, provides a multiple-model comparison procedure for identifying a set of models with superior predictive performance [@hansen2011]. Rather than selecting a single model solely because it has the smallest observed average loss, the MCS accounts for sampling uncertainty and retains models that cannot be statistically distinguished from the best-performing alternatives. The final set may therefore contain one model or several models, depending on how informative the available evaluation data are.
 
@@ -519,7 +379,7 @@ T_{\mathcal{M}}
 \right).
 $$
 
-The bootstrap resampling scheme can be constructed to preserve dependence in the forecast-loss sequence, which is important when losses are serially correlated. The exact bootstrap procedure, number of replications and other implementation choices used in this thesis are described in Chapter 4.
+The bootstrap resampling scheme can be constructed to preserve dependence in the forecast-loss sequence, which is important when losses are serially correlated. The exact bootstrap procedure, number of replications and other implementation choices used in this thesis are described in @sec-mcs-implementation.
 
 The bootstrap p-value is then compared with the chosen significance level $\alpha$. If $\widehat{p}_{\mathcal{M}}\geq\alpha,$ the EPA null is not rejected and the procedure stops. The models remaining in $\mathcal{M}$ form the final Model Confidence Set. If instead $\widehat{p}_{\mathcal{M}}<\alpha,$ the EPA null is rejected, indicating that at least one model in the current set is inferior. An elimination rule is then applied to remove one model before the EPA test is repeated on the reduced set.
 
@@ -556,7 +416,7 @@ Importantly, the MCS does not necessarily reduce the candidate set to a single m
 
 The key distinction between Nemenyi and MCS lies in the information used for comparison. Nemenyi is rank-based and therefore emphasises the relative ordering of model performance, while MCS works directly with forecast-loss differentials and their sampling variability [@demsar2006; @hansen2011]. As a result, Nemenyi is less directly influenced by the numerical magnitude of extreme loss values, whereas MCS retains information about the size and uncertainty of loss differences. The procedures also produce different forms of inference: Nemenyi identifies significant differences in average ranks between model pairs, while MCS produces a set of models that remain statistically competitive.
 
-These methodological differences suggest that the two procedures may respond differently when the forecast-evaluation environment changes. In particular, changes in the amount of evaluation data, the magnitude of forecast-loss differences, the estimation window and the underlying volatility environment may affect the information available to the two procedures in different ways. Examining how reliably Nemenyi and MCS distinguish competing VaR forecasts under such conditions forms the central focus of this thesis.
+These methodological differences suggest that the two procedures may respond differently when the forecast-evaluation environment changes and examine how reliably Nemenyi and MCS distinguish competing VaR forecasts under such conditions forms the central focus of this thesis.
 
 ### Illustrative example of rank-based comparison {#sec-rank-example}
 
@@ -847,20 +707,113 @@ The difference between the two mean ranks is `r sprintf("%.3f", rank_difference)
 
 This example is intended to illustrate the information lost when forecast losses are converted into ranks although a multiple-comparison procedure would not normally be required in practice with only two competing models.
 
-## Existing applications to VaR forecasting
+## VaR forecasting approaches {#sec-VaR-forecasting-approaches}
 
-A range of studies have compared the predictive performance of alternative VaR forecasting methods. These studies commonly evaluate several competing models using out-of-sample forecasts, backtesting procedures and loss-based measures of forecast accuracy. The objective is typically to identify which forecasting approaches provide the most reliable representation of tail risk under different market conditions.
+A range of methods have been developed to forecast VaR, differing in how they use historical information and represent the distribution of future returns. Two broad approaches considered in this thesis are historical simulation and GARCH-type volatility models which lead to different forecast behaviour.
 
-Kuester, Mittnik and Paolella compared a wide range of VaR forecasting approaches using more than thirty years of NASDAQ Composite returns [@kuester2006]. Their study considered several parametric and semi-parametric methods, including GARCH-based approaches, filtered historical simulation and models incorporating heavy-tailed distributions. They found substantial variation in the performance of competing methods and showed that models judged acceptable under regulatory adequacy criteria were not necessarily the strongest performers in relative forecast comparisons. Their results highlight the importance of comparing several VaR models rather than relying on a single forecasting specification.
+### Historical simulation {#sec-historical-simulation}
 
-Abad and Benito compared a broad range of VaR methods, including historical simulation, parametric approaches, Monte Carlo methods and extreme-value-based models across several international stock markets [@abad2013]. Their analysis also considered different conditional-volatility specifications and distinguished between stable and volatile market periods. They found that VaR performance depended strongly on both the volatility model and the assumed return distribution, with asymmetric GARCH models combined with Student-$t$ innovations performing particularly well in their application. This provides further evidence that model rankings can depend on the forecasting environment and specification used.
+Historical simulation (HS) is a non-parametric approach to VaR forecasting that uses the empirical distribution of past returns. Rather than specifying a probability distribution or estimating a volatility model, HS assumes that the empirical distribution of past returns provides useful information about the distribution of future returns. For a lower-tail probability $\tau$, the VaR forecast is obtained from the empirical $\tau$-quantile of the returns contained in the estimation sample.
 
-More directly related to multiple-model comparison, Bernardi and Catania applied the Model Confidence Set procedure to VaR forecasting [@bernardi2016]. They compared VaR forecasts from several classes of models, including CAViaR, ARCH-type and Generalised Autoregressive Score models. Rather than selecting a single model solely on the basis of average forecast performance, the MCS procedure was used to construct a set of models whose predictive performance could not be statistically distinguished at the chosen confidence level. Their empirical results also showed that the composition of the superior model set varied across markets and periods of financial stress.
+If the historical returns available at time $t$ are denoted by $R_{t-m+1}, \ldots, R_t,$ where $m$ is the estimation-window length, the one-step-ahead historical simulation VaR forecast can be expressed as
 
-Taken together, these studies show that VaR forecast performance can depend on the forecasting model, innovation distribution, volatility specification and market environment. They also demonstrate the value of statistical procedures for comparing several competing models rather than relying only on individual backtests or observed average losses. These applications provide an important foundation for considering not only which forecasting models perform well, but also how the statistical procedures used to compare them behave under different evaluation conditions.
+$$
+\widehat{\operatorname{VaR}}_{\tau,t+1}^{HS}
+=
+\widehat{F}_{t,m}^{-1}(\tau),
+$$
 
-## Research gap
+where $\widehat{F}_{t,m}^{-1}(\tau)$ is the empirical $\tau$-quantile calculated from the historical sample.
 
-Existing studies have mainly used statistical procedures to identify superior forecasting models or sets of models while less attention has been given to the reliability of the comparison procedures themselves when the forecast-evaluation environment is systematically changed. This issue is particularly relevant because Nemenyi and MCS use different forms of statistical information and those methodological differences may lead to different conclusion.
+An important advantage of historical simulation is its simplicity. It does not require an explicit assumption about the distribution of returns and can therefore preserve characteristics observed in the data, such as skewness and heavy tails. Historical simulation can also be updated using either a rolling or an expanding estimation window as new observations become available.
 
-While most of the studies apply Nemenyi and MCS for model selection, this thesis, however, addresses the methodological gap by stress-testing the Nemenyi and MCS procedures within a controlled VaR forecasting framework. The analysis focuses on the property of the statistical testing used to evaluate models particularly on how reliably each procedure distinguishes between competing models, including its ability to identify the oracle model, and on the conditions under which the two procedures produce consistent or divergent conclusions.
+However, the method also has important limitations. Because the forecast is determined directly by past observations, its ability to respond to changing market conditions depends strongly on the composition and length of the estimation sample. A longer estimation window provides more observations for estimating the tail quantile but may include older observations that are less representative of current market conditions. In contrast, a shorter window may respond more quickly to recent changes but provides fewer observations for estimating an extreme quantile. These trade-offs make estimation-window selection a critical consideration in historical simulation — a challenge further compounded by the fact that standard HS treats all observations equally regardless of recency and cannot extrapolate beyond the most extreme return observed in the estimation sample.
+
+### GARCH-type models {#sec-garch-models}
+
+Generalized Autoregressive Conditional Heteroskedasticity (GARCH) models provide a parametric approach to modelling time-varying volatility in financial returns. The GARCH framework developed by Bollerslev extends the earlier ARCH model by allowing current conditional variance to depend on both past squared innovations and past conditional variance [@bollerslev1986].
+
+A general return process for the GARCH-type models considered in this thesis can be written as $R_t = \mu_t + \varepsilon_t,$ with $\varepsilon_t = \sigma_t z_t,$ where $\mu_t$ denotes the conditional mean, $\sigma_t^2$ denotes the conditional variance, and $z_t$ is a standardised innovation with $E(z_t)=0$ and $\operatorname{Var}(z_t)=1$. The distribution of $z_t$ is specified separately and may be normal or heavy-tailed, such as a standardised Student-$t$ distribution.
+
+Once the conditional mean and volatility have been estimated, the one-step-ahead VaR forecast can be expressed as
+
+$$
+\widehat{\operatorname{VaR}}_{\tau,t+1}
+=
+\widehat{\mu}_{t+1}
++
+\widehat{\sigma}_{t+1}q_{\tau},
+$$
+
+where $q_{\tau}$ is the $\tau$-quantile of the assumed standardised innovation distribution. Different GARCH-type specifications therefore generate VaR forecasts through differences in their volatility dynamics and, where applicable, their assumed innovation distribution.
+
+#### Standard GARCH
+
+A standard GARCH(1,1) model specifies the conditional variance as
+
+$$
+\sigma_t^2
+=
+\omega
++
+\alpha \varepsilon_{t-1}^2
++
+\beta \sigma_{t-1}^2.
+$$
+
+In this specification, $\omega$ represents the baseline component of conditional variance, $\alpha$ measures the response of volatility to recent shocks, and $\beta$ captures the persistence of past volatility [@bollerslev1986]. The restrictions $\omega>0$, $\alpha\geq0$ and $\beta\geq0$ are commonly imposed to ensure a positive conditional variance. The sum $\alpha+\beta$ measures the persistence of volatility, with values closer to one indicating that the effects of volatility shocks decay more slowly over time. For a covariance-stationary GARCH(1,1) process, $\alpha+\beta<1$ is typically required.
+
+The standard GARCH model is useful for capturing volatility clustering and persistence. However, because the shock term enters through $\varepsilon_{t-1}^2$, positive and negative shocks of the same magnitude have the same effect on future volatility. This symmetric treatment motivated the development of asymmetric extensions such as EGARCH and GJR-GARCH.
+
+#### EGARCH model
+
+The Exponential GARCH (EGARCH) model was introduced by Nelson to allow volatility to respond asymmetrically to positive and negative shocks [@nelson1991]. Unlike the standard GARCH model, EGARCH models the logarithm of conditional variance. A common EGARCH(1,1) specification is
+
+$$
+\log(\sigma_t^2)
+=
+\omega
++
+\beta\log(\sigma_{t-1}^2)
++
+\alpha
+\left(
+|z_{t-1}|-E|z_{t-1}|
+\right)
++
+\gamma z_{t-1},
+$$
+
+where $z_{t-1}=\varepsilon_{t-1}/\sigma_{t-1}$ is the standardised innovation. The centred term $|z_{t-1}|-E|z_{t-1}|$ measures the magnitude of the previous shock relative to its expected magnitude. The parameter $\alpha$ determines how this shock magnitude affects future volatility. In contrast, the parameter $\gamma$ captures the asymmetric response of volatility to the sign of the shock. Under the specification used here, $\gamma<0$ implies that negative shocks increase future volatility more than positive shocks of the same magnitude, while $\gamma=0$ implies no sign asymmetry. A larger absolute value of $\gamma$ indicates a stronger asymmetric response.
+
+Since EGARCH models the logarithm of conditional variance, the resulting conditional variance remains positive without requiring the same non-negativity restrictions used in the standard GARCH specification solely to ensure a positive variance. This also allows coefficients in the volatility equation to take negative values without implying a negative conditional variance. Together with its ability to capture asymmetric shock responses, this makes EGARCH useful for modelling financial returns in which adverse market movements may generate stronger volatility responses than positive movements of similar magnitude.
+
+#### GJR-GARCH model
+
+The GJR-GARCH model, introduced by Glosten, Jagannathan and Runkle, extends the standard GARCH framework by allowing conditional volatility to respond differently to positive and negative shocks [@glosten1993]. A common GJR-GARCH(1,1) specification is
+
+$$
+\sigma_t^2
+=
+\omega
++
+\alpha \varepsilon_{t-1}^2
++
+\gamma
+\mathbf{1}(\varepsilon_{t-1}<0)
+\varepsilon_{t-1}^2
++
+\beta \sigma_{t-1}^2,
+$$
+
+where $\mathbf{1}(\varepsilon_{t-1}<0)$ is an indicator function that equals one when the previous innovation is negative and zero otherwise. The parameter $\alpha$ captures the effect of the magnitude of the previous shock, $\beta$ captures volatility persistence, and $\gamma$ captures the additional effect of a negative shock on future volatility.
+
+For a positive shock, the indicator term equals zero, so the effect of the shock on conditional variance is $\alpha \varepsilon_{t-1}^2,$ whereas negative shock would have total effect of the shock $(\alpha+\gamma)\varepsilon_{t-1}^2.$
+
+Therefore, when $\gamma>0$, negative shocks increase future volatility more than positive shocks of the same magnitude. When $\gamma=0$, the asymmetric term disappears and the specification reduces to the standard symmetric GARCH(1,1) form. A larger positive value of $\gamma$ indicates a stronger asymmetric response to negative shocks.
+
+Unlike EGARCH, GJR-GARCH models conditional variance directly rather than modelling its logarithm. As a result, parameter restrictions are generally required to ensure that the conditional variance remains non-negative. In the common specification above, conditions such as $\omega>0$, $\alpha\geq0$, $\beta\geq0$, and $\alpha+\gamma\geq0$ are typically imposed.
+
+The GJR-GARCH model is useful in financial return modelling because it can capture the tendency for adverse market movements to generate stronger increases in volatility than positive movements of similar magnitude. In this thesis, GJR-GARCH is particularly important because it is used within the controlled simulation framework, with its specific parameterisation and role as the oracle data-generating process described in @sec-oracle-dgp.
+
+Overall, historical simulation and GARCH-type models provide different mechanisms for generating VaR forecasts. Historical simulation relies directly on the empirical distribution of past returns, whereas GARCH-type models construct VaR forecasts through an explicit model of conditional volatility and an assumed innovation distribution. The standard GARCH, EGARCH and GJR-GARCH specifications further differ in how they represent volatility persistence and asymmetry. These differences create a useful set of competing VaR forecasts for examining the forecast-evaluation and model-comparison procedures considered in the following sections.
