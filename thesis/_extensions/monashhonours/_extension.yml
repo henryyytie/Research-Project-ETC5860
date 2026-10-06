@@ -17,7 +17,7 @@ contributes:
       toc: true
       toc-depth: 2
       number-sections: true
-      number-depth: 2
+      number-depth: 3
       # Figures
       fig-height: 5
       fig-width: 8

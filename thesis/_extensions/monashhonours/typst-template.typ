@@ -46,11 +46,7 @@
   )
 
   // ── Heading numbering ──────────────────────────────────────────────────────
-  set heading(numbering: (..nums) => {
-    if nums.pos().len() <= 2 {
-      numbering(sectionnumbering, ..nums)
-    }
-  })
+  set heading(numbering: sectionnumbering)
 
   // ── Heading styles ─────────────────────────────────────────────────────────
   // Level 1 — chapter title with "Chapter N" prefix on numbered chapters
@@ -88,8 +84,13 @@
   // Level 3 — subsection
   show heading.where(level: 3): it => {
     v(1.6em, weak: true)
-    set text(font: heading-font, size: 1.0em, weight: "bold", fill: monash-blue)
-    block(below: 0.25em)[#it.body]
+    set text(
+      font: heading-font,
+      size: 1.0em,
+      weight: "bold",
+      fill: monash-blue
+    )
+    block(below: 0.25em)[#it]
     v(1em, weak: true)
   }
 
