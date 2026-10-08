@@ -969,246 +969,454 @@ run_mcs_all_horizons <- function(horizons,
   )
 }
 
-# Run Nemenyi for ONE forecast horizon to evaluate relative model ranks and statistical differences
-# Input: a target forecast horizon (eg H1), combined long format data containing pinball loss record for all models
+# Run Friedman test first, followed by Nemenyi only if Friedman rejects
 run_nemenyi_horizon <- function(horizon_name,
                                 loss_long,
+                                alpha_friedman = 0.05,
                                 conf.level = 0.95,
                                 plottype = "none") {
-  # Convert the loss data into a comparison table and matrix
-  loss_comparison <- loss_long_to_comparison_table(loss_long, horizon_name)
+  
+  # --------------------------------------------------
+  # 1. Construct the common loss matrix
+  # --------------------------------------------------
+  
+  loss_comparison <- loss_long_to_comparison_table(
+    loss_long,
+    horizon_name
+  )
+  
   loss_data <- as.matrix(loss_comparison[-1])
   
-  # Compare the loss data row by row 
-  rank_matrix <- t(apply(loss_data, 1, function(x) {
-    # Rank the smallest loss as 1, 2, ... (If there is tie, take the average)
-    rank(x, ties.method = "average")
-  }))
-  # Gives the rank matrix the same model names as the loss matrix
+  # Rows = evaluation times
+  # Columns = competing forecasting models
+  
+  
+  # --------------------------------------------------
+  # 2. Calculate descriptive model ranks
+  # --------------------------------------------------
+  
+  rank_matrix <- t(apply(
+    loss_data,
+    1,
+    function(x) {
+      rank(x, ties.method = "average")
+    }
+  ))
+  
   colnames(rank_matrix) <- colnames(loss_data)
   
-  # Creates a long-format table of ranks
+  mean_ranks <- sort(
+    colMeans(rank_matrix, na.rm = TRUE)
+  )
+  
+  best_model <- names(mean_ranks)[1]
+  best_mean_rank <- mean_ranks[1]
+  
+  
+  # Long-format rank table
   rank_long <- data.frame(
-    # Add time into the data frame
     Time = loss_comparison$Time,
-    # Add the rank matrix where column: model & row: time point
     rank_matrix,
-    # Keep the column names exactly the same
     check.names = FALSE
   ) |>
-    # Change from wide format to long format 
     tidyr::pivot_longer(
-      # Reshape all columns except time
       cols = -Time,
-      # All model falls under a column called "Model"
       names_to = "Model",
-      # Fill the values into a column named "Rank"
       values_to = "Rank"
     ) |>
-    # Add a new column named "Horizon"
-    dplyr::mutate(Horizon = horizon_name, .before = 1) |>
-    # Sort by time, rank then model
+    dplyr::mutate(
+      Horizon = horizon_name,
+      .before = 1
+    ) |>
     dplyr::arrange(Time, Rank, Model)
   
-  # Creates a rank distribution table shows how frequently each model receives each rank
+  
+  # Rank distribution
   rank_distribution <- rank_long |>
-    # Group the data by horizon, model then rank
-    dplyr::group_by(Horizon, Model, Rank) |>
+    dplyr::group_by(
+      Horizon,
+      Model,
+      Rank
+    ) |>
     dplyr::summarise(
-      # Count how many times this model received this rank
       N_Times = dplyr::n(),
-      # R removes the last grouping variable (Rank) 
       .groups = "drop_last"
     ) |>
     dplyr::mutate(
-      # Calculates the total number of forecast dates for that model and horizon
       N_Forecasts = sum(N_Times),
-      # Calculates the share of forecast dates where the model received that rank.
       Rank_Share = N_Times / N_Forecasts
     ) |>
-    # Removes the grouping
     dplyr::ungroup() |>
-    # Sort by horizon model then rank
-    dplyr::arrange(Horizon, Model, Rank)
-  
-  # Extract rank 1 information from the full rank distribution
-  rank_one_summary <- rank_distribution |>
-    # Filter row where rank = 1
-    dplyr::filter(Rank == 1) |>
-    # Create a new clean table and keeps only the columns defined
-    dplyr::transmute(
-      # Keep the model name
+    dplyr::arrange(
+      Horizon,
       Model,
-      # Rename N_Times to Rank 1 Count 
+      Rank
+    )
+  
+  
+  # Rank-1 summary
+  rank_one_summary <- rank_distribution |>
+    dplyr::filter(Rank == 1) |>
+    dplyr::transmute(
+      Model,
       Rank_1_Count = N_Times,
-      # Rename Rank_Share to Rank 1 Percentage
       Rank_1_Percentage = 100 * Rank_Share
     )
   
-  # Run the Nemenyi Test
-  nemenyi_result <- tsutils::nemenyi(
-    loss_data,
-    conf.level = conf.level,
-    plottype = plottype
+  
+  # --------------------------------------------------
+  # 3. Friedman omnibus test
+  # --------------------------------------------------
+  
+  friedman_result <- stats::friedman.test(loss_data)
+  
+  friedman_statistic <- unname(
+    friedman_result$statistic
   )
   
-  # Extracts the average ranks from the Nemenyi test and sorts them.
-  mean_ranks <- sort(nemenyi_result$means)
-  # Get the name of the top-ranked model (Eg. Oracle_GJRGARCH)
-  best_model <- names(mean_ranks)[1]
-  # Get the average rank value of the best model
-  best_mean_rank <- mean_ranks[1]
-  # Extracts the critical difference from the Nemenyi test result.
-  critical_difference <- nemenyi_result$cd
+  friedman_df <- unname(
+    friedman_result$parameter
+  )
   
-  # Grouping Models Against the Best Model
-  # Finds the models that are not significantly different from the best model
-  not_different_from_best <- names(mean_ranks)[
-    mean_ranks <= best_mean_rank + critical_difference
-  ]
-  # Models whose rank distance exceeds the Critical Difference are statistically significantly worse.
-  significantly_worse <- setdiff(names(mean_ranks), not_different_from_best)
+  friedman_p_value <- friedman_result$p.value
   
-  # Detailed Model Rank Summary
+  friedman_rejected <-
+    friedman_p_value < alpha_friedman
+  
+  
+  # --------------------------------------------------
+  # 4. Run Nemenyi ONLY if Friedman rejects
+  # --------------------------------------------------
+  
+  if (friedman_rejected) {
+    
+    nemenyi_result <- tsutils::nemenyi(
+      loss_data,
+      conf.level = conf.level,
+      plottype = plottype
+    )
+    
+    # Use Nemenyi output mean ranks
+    mean_ranks <- sort(
+      nemenyi_result$means
+    )
+    
+    best_model <- names(mean_ranks)[1]
+    best_mean_rank <- mean_ranks[1]
+    
+    critical_difference <-
+      nemenyi_result$cd
+    
+    # Models not significantly different
+    # from the best-ranked model
+    not_different_from_best <-
+      names(mean_ranks)[
+        mean_ranks <=
+          best_mean_rank +
+          critical_difference
+      ]
+    
+    significantly_worse <-
+      setdiff(
+        names(mean_ranks),
+        not_different_from_best
+      )
+    
+  } else {
+    
+    # Friedman did not reject:
+    # do NOT perform post-hoc Nemenyi inference
+    nemenyi_result <- NULL
+    critical_difference <- NA_real_
+    
+    not_different_from_best <- character(0)
+    significantly_worse <- character(0)
+  }
+  
+  
+  # --------------------------------------------------
+  # 5. Detailed model-level rank summary
+  # --------------------------------------------------
+  
   rank_summary <- tibble::tibble(
-    # Returns the horizon that was tested
     Horizon = horizon_name,
-    # Return the model name 
     Model = names(mean_ranks),
-    # Return each model’s average rank
     Mean_Rank = as.numeric(mean_ranks),
-    # Identify best model
     Best_Model = best_model,
-    # Calculates how far each model’s average rank is from the best model’s average rank
-    Rank_Difference_From_Best = as.numeric(mean_ranks - best_mean_rank),
-    # Return the critical difference value from the Nemenyi test
-    Critical_Difference = critical_difference,
-    # Check whether each model is in the not_different_from_best group(Return TRUE/FALSE)
-    Not_Significantly_Different_From_Best = names(mean_ranks) %in% not_different_from_best
+    
+    Rank_Difference_From_Best =
+      as.numeric(
+        mean_ranks -
+          best_mean_rank
+      ),
+    
+    Friedman_Rejected =
+      friedman_rejected,
+    
+    Nemenyi_Applied =
+      friedman_rejected,
+    
+    Critical_Difference =
+      if (friedman_rejected) {
+        critical_difference
+      } else {
+        NA_real_
+      },
+    
+    Not_Significantly_Different_From_Best =
+      if (friedman_rejected) {
+        names(mean_ranks) %in%
+          not_different_from_best
+      } else {
+        NA
+      }
   ) |>
-    # Matches rows where the model names are the same
-    dplyr::left_join(rank_one_summary, by = "Model") |>
+    dplyr::left_join(
+      rank_one_summary,
+      by = "Model"
+    ) |>
     dplyr::mutate(
-      # Modify column to replaces missing Rank_1_Count values with 0.
-      Rank_1_Count = dplyr::coalesce(Rank_1_Count, 0L),
-      # Modify column to replaces missing Rank_1_Percentage values with 0.
-      Rank_1_Percentage = dplyr::coalesce(Rank_1_Percentage, 0)
+      Rank_1_Count =
+        dplyr::coalesce(
+          Rank_1_Count,
+          0L
+        ),
+      
+      Rank_1_Percentage =
+        dplyr::coalesce(
+          Rank_1_Percentage,
+          0
+        )
     )
   
-  # High-Level Horizon Summary
+  
+  # --------------------------------------------------
+  # 6. Horizon-level summary
+  # --------------------------------------------------
+  
   summary <- tibble::tibble(
-    # Returns the horizon that was tested
     Horizon = horizon_name,
-    # Stores the number of forecast loss observations used in the test : counts the number of rows in the loss matrix
-    N_Forecasts = nrow(loss_data),
-    # Record the best performing model
-    Best_Model = best_model,
-    # Record the average rank value of the best model
-    Best_Mean_Rank = as.numeric(best_mean_rank),
-    # Return the critical difference value from the Nemenyi test
-    Critical_Difference = critical_difference,
-    # Counts the number of models that are not significantly different from the best model
-    N_Not_Significantly_Different = length(not_different_from_best),
-    # Convert the names of those models into one readable text string
-    Models_Not_Significantly_Different_From_Best = paste(
-      not_different_from_best,
-      collapse = ", "
-    ),
-    # Models that significantly worse 
-    Models_Significantly_Worse = ifelse(
-      length(significantly_worse) == 0,
-      "None",
-      paste(significantly_worse, collapse = ", ")
-    )
+    
+    N_Forecasts =
+      nrow(loss_data),
+    
+    Friedman_Statistic =
+      friedman_statistic,
+    
+    Friedman_df =
+      friedman_df,
+    
+    Friedman_p_value =
+      friedman_p_value,
+    
+    Friedman_Rejected =
+      friedman_rejected,
+    
+    Nemenyi_Applied =
+      friedman_rejected,
+    
+    Best_Model =
+      best_model,
+    
+    Best_Mean_Rank =
+      as.numeric(best_mean_rank),
+    
+    Critical_Difference =
+      if (friedman_rejected) {
+        critical_difference
+      } else {
+        NA_real_
+      },
+    
+    N_Not_Significantly_Different =
+      if (friedman_rejected) {
+        length(
+          not_different_from_best
+        )
+      } else {
+        NA_integer_
+      },
+    
+    Models_Not_Significantly_Different_From_Best =
+      if (friedman_rejected) {
+        paste(
+          not_different_from_best,
+          collapse = ", "
+        )
+      } else {
+        "Nemenyi not applied"
+      },
+    
+    Models_Significantly_Worse =
+      if (!friedman_rejected) {
+        
+        "Nemenyi not applied"
+        
+      } else if (
+        length(significantly_worse) == 0
+      ) {
+        
+        "None"
+        
+      } else {
+        
+        paste(
+          significantly_worse,
+          collapse = ", "
+        )
+      }
   )
   
-  # Output List
+  
+  # --------------------------------------------------
+  # 7. Return results
+  # --------------------------------------------------
+  
   list(
-    # Return the horizon that was tested
     Horizon = horizon_name,
-    # Store the loss matrix used in the Nemenyi test
+    
     Loss_Data = loss_data,
-    # Stores the full raw output 
-    Nemenyi_Result = nemenyi_result,
-    # Stores the detailed model-level rank table (Eg. Mean_Rank, Best_Model, Rank_Difference_From_Best, Critical_Difference)
-    Rank_Summary = rank_summary,
-    # Stores the time-by-model rank table used to build the Nemenyi mean ranks
-    Rank_Long = rank_long,
-    # Stores how often each model receives each rank
-    Rank_Distribution = rank_distribution,
-    # Stores the names of models that are not significantly different from the best model
-    Not_Different_From_Best = not_different_from_best,
-    # Stores the compact one-row summary table (Horizon, N_Forecasts, Best_Model, Best_Mean_Rank, Critical_Difference, N_Not_Significantly_Different, Models_Not_Significantly_Different_From_Best, Models_Significantly_Worse)
-    Summary = summary
+    
+    Friedman_Result =
+      friedman_result,
+    
+    Nemenyi_Result =
+      nemenyi_result,
+    
+    Rank_Summary =
+      rank_summary,
+    
+    Rank_Long =
+      rank_long,
+    
+    Rank_Distribution =
+      rank_distribution,
+    
+    Not_Different_From_Best =
+      not_different_from_best,
+    
+    Summary =
+      summary
   )
 }
 
-# Runs Nemenyi tests for ALL forecast horizons
-## Input: vector of horizon, combined long format data (pinball loss for models, horizons, and time points.)
 run_nemenyi_all_horizons <- function(horizons,
                                      loss_long,
+                                     alpha_friedman = 0.05,
                                      conf.level = 0.95,
                                      plottype = "none") {
-  # Converts numeric horizon values into text horizon names
-  horizon_names <- paste0("H", sub("^H", "", horizons))
   
-  # Loop through each horizon in "horizon_names" and collect the output result into a single list named "nemenyi_results"
-  nemenyi_results <- lapply(horizon_names, function(horizon_name) {
-    run_nemenyi_horizon(horizon_name, loss_long, conf.level, plottype)
-  })
-  # nemenyi_results[[1]]:  Nemenyi result for H1
+  horizon_names <- paste0(
+    "H",
+    sub("^H", "", horizons)
+  )
   
-  # Assign horizon names to the list element - Become "nemenyi_results$H1"
-  names(nemenyi_results) <- horizon_names
+  nemenyi_results <- lapply(
+    horizon_names,
+    function(horizon_name) {
+      
+      run_nemenyi_horizon(
+        horizon_name = horizon_name,
+        loss_long = loss_long,
+        alpha_friedman = alpha_friedman,
+        conf.level = conf.level,
+        plottype = plottype
+      )
+    }
+  )
   
-  # Combines Nemenyi summary tables from ALL horizons into one table
-  not_different_summary <- dplyr::bind_rows(lapply(nemenyi_results, `[[`, "Summary"))
-  # Combines Nemenyi rank summary tables from ALL horizons into one table
-  rank_summary <- dplyr::bind_rows(lapply(nemenyi_results, `[[`, "Rank_Summary"))
-  # Combines the time-by-model rank tables from ALL horizons
-  rank_long <- dplyr::bind_rows(lapply(nemenyi_results, `[[`, "Rank_Long"))
-  # Combines the rank distribution tables from ALL horizons
-  rank_distribution <- dplyr::bind_rows(lapply(nemenyi_results, `[[`, "Rank_Distribution"))
+  names(nemenyi_results) <-
+    horizon_names
   
-  # Filtering Top Performers
-  not_different_long <- rank_summary |>
-    # Keep models that are statistically not significantly different than the best model
-    dplyr::filter(Not_Significantly_Different_From_Best) |>
-    # keeps selected columns for the final long table
-    dplyr::select(Horizon, Model, Mean_Rank, Best_Model, Rank_Difference_From_Best)
+  not_different_summary <-
+    dplyr::bind_rows(
+      lapply(
+        nemenyi_results,
+        `[[`,
+        "Summary"
+      )
+    )
   
-  # creates a TRUE/FALSE matrix showing which models are statistically not significantly different from the best model for each horizon
-  # not_different_long contains only models that are not significantly different from the best model
-  not_different_matrix <- not_different_long |>
-    # Keep horizon and model column
-    dplyr::select(Horizon, Model) |>
-    # Create a new column and set all value = TRUE 
-    dplyr::mutate(Not_Different_From_Best = TRUE) |>
+  rank_summary <-
+    dplyr::bind_rows(
+      lapply(
+        nemenyi_results,
+        `[[`,
+        "Rank_Summary"
+      )
+    )
+  
+  rank_long <-
+    dplyr::bind_rows(
+      lapply(
+        nemenyi_results,
+        `[[`,
+        "Rank_Long"
+      )
+    )
+  
+  rank_distribution <-
+    dplyr::bind_rows(
+      lapply(
+        nemenyi_results,
+        `[[`,
+        "Rank_Distribution"
+      )
+    )
+  
+  # Keep only actual Nemenyi results
+  # where post-hoc testing was applied
+  not_different_long <-
+    rank_summary |>
+    dplyr::filter(
+      Nemenyi_Applied,
+      Not_Significantly_Different_From_Best
+    ) |>
+    dplyr::select(
+      Horizon,
+      Model,
+      Mean_Rank,
+      Best_Model,
+      Rank_Difference_From_Best
+    )
+  
+  not_different_matrix <-
+    not_different_long |>
+    dplyr::select(
+      Horizon,
+      Model
+    ) |>
+    dplyr::mutate(
+      Not_Different_From_Best = TRUE
+    ) |>
     tidyr::pivot_wider(
-      # Each model has its own column 
       names_from = Model,
-      # models that are not significantly different from the best get TRUE
-      values_from = Not_Different_From_Best,
-      # fills missing combinations with FALSE
+      values_from =
+        Not_Different_From_Best,
       values_fill = FALSE
     )
   
-  # Consolidated Output
   list(
-    # returns the detailed Nemenyi result for each horizon
-    Results = nemenyi_results,
-    # returns the compact summary table for all horizons
-    Not_Different_Summary = not_different_summary,
-    # returns the long-format table of models that are not significantly different from the best
-    Not_Different_Long = not_different_long,
-    # returns a wide TRUE/FALSE matrix
-    Not_Different_Matrix = not_different_matrix,
-    # returns the full detailed rank table for all models and all horizons
-    Rank_Summary = rank_summary,
-    # returns one row per time-model-horizon rank
-    Rank_Long = rank_long,
-    # returns how often each model receives each rank
-    Rank_Distribution = rank_distribution
+    Results =
+      nemenyi_results,
+    
+    Not_Different_Summary =
+      not_different_summary,
+    
+    Not_Different_Long =
+      not_different_long,
+    
+    Not_Different_Matrix =
+      not_different_matrix,
+    
+    Rank_Summary =
+      rank_summary,
+    
+    Rank_Long =
+      rank_long,
+    
+    Rank_Distribution =
+      rank_distribution
   )
 }
 
