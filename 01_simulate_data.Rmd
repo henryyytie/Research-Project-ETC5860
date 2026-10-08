@@ -33,7 +33,7 @@ n_burn_in <- 100
 
 ## Empirical Parameters For The Data Generating Process
 
-The current full Rmd simulates from a GJR-GARCH model whose parameters are first estimated from S&P 500 returns. This script makes that dependency explicit.
+The current full Rmd simulates from a GJR-GARCH model whose parameters are first estimated from S&P 500 returns.
 
 ```{r}
 # Obtain the return date 
@@ -92,7 +92,6 @@ fit_sgarch <- fit_garch_model(model_specs$sGARCH, sim_returns)
 fit_egarch <- fit_garch_model(model_specs$eGARCH, sim_returns)
 fit_gjrgarch <- fit_garch_model(model_specs$gjrGARCH, sim_returns)
 
-
 # Creates a list gathering all four parameter sets
 param_table <- list(
   Oracle_GJRGARCH = oracle_params,
@@ -100,15 +99,16 @@ param_table <- list(
   eGARCH_Estimate = coef(fit_egarch),
   GJRGARCH_Estimate = coef(fit_gjrgarch)
 ) |>
+  # loops through each model’s parameter vector
   lapply(function(x) {
-    # Transform the parameter to data frame
+    # creates a small table with two columns (Parameter and Value)
     tibble::tibble(Parameter = names(x), Value = as.numeric(x))
   }) |>
-  # Stacks all parameter tables vertically into a single combined table
+  # Stacks all parameter tables vertically into a single combined table & Add new column named "Model"
   dplyr::bind_rows(.id = "Model") |>
   # Each column represent one model
   tidyr::pivot_wider(names_from = Model, values_from = Value) |>
-  # Round up to 6 dp
+  # Round up to 8 dp
   dplyr::mutate(dplyr::across(where(is.numeric), ~ round(.x, 8)))
 
 param_table
@@ -119,13 +119,21 @@ param_table
 ```{r}
 sim_data <- list(
   sp500_returns = sp500_returns,
+  # Stores the fitted GJR-GARCH model estimated from the SP500 returns
   gjrgarch_fit = gjrgarch_fit,
+  # Stores the estimated parameters from the fitted GJR-GARCH model
   oracle_params = oracle_params,
+  # Stores the GJR-GARCH specification with fixed oracle parameters
   oracle_sim_spec = oracle_sim_spec,
+  # Stores the model specifications (sGARCH, eGARCH, gjrGARCH)
   model_specs = model_specs,
+  # Stores the simulated return series from oracle model
   sim_returns = sim_returns,
+  # Stores the true simulated volatility series from oracle model
   sim_sigma = sim_sigma,
+  # Stores the clean comparison table of oracle and estimated model parameters
   param_table = param_table,
+  # stores the settings used to create the simulation
   settings = list(
     sp500_from = sp500_from,
     sp500_to = sp500_to,

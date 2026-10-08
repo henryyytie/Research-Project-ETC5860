@@ -31,7 +31,7 @@ sim_returns
 ```{r}
 alpha <- 0.05
 initial_window <- 200
-horizons <- 1:20
+horizons <- 1:10
 ```
 
 ## 5 Benchmark Models 
@@ -111,11 +111,11 @@ forecast_counts
 ```{r}
 # Combine the complete forecast outputs (model_evals), configuration parameters (model_settings), risk significance level (alpha), rolling window length (initial_window), and forecast horizons (horizons) from 6 different model together into a single structured list
 forecast_results <- list(
-  # Model evaluation
+  # Model evaluation (Contain quantile_mat, quantile_df, sigma_mat, sigma_df, model name, method, window type)
   model_evals = model_evals,
-  # Model setting
+  # Model setting (Model/Method, Spec, Quantile Error)
   model_settings = model_settings,
-  # Alpha value 
+  # Alpha value (For VaR)
   alpha = alpha,
   # Initial window size
   initial_window = initial_window,
@@ -125,9 +125,9 @@ forecast_results <- list(
 # Save the entire list object in rds
 saveRDS(forecast_results, file.path("data", "forecast_results.rds"))
 
-# Loops through every model in model_evals and extracts the volatility forecast table
+# Extracts the volatility forecast table from each model
 sigma_forecast_tables <- lapply(model_evals, `[[`, "sigma_df")
-# Loops through every model in model_evals and extracts the Value-at-Risk quantile forecast table
+# Extracts the quantile (VaR) forecast table from each model
 quantile_forecast_tables <- lapply(model_evals, `[[`, "quantile_df")
 # Saves the extracted forecast collections into dedicated binary files
 saveRDS(sigma_forecast_tables, file.path("data", "sigma_forecast_tables.rds"))
@@ -201,7 +201,7 @@ rolling_window_forecast_counts <- bind_rows(rolling_window_forecast_count_tables
   # Sort the table according to window size, model, then horizons
   arrange(Rolling_Window_Size, Model, as.numeric(gsub("H", "", Horizon)))
 
-# Adds the forecast count table into the main master list
+# Adds the forecast count table into the main master list - (contain setting, forecast result, forecast count)
 rolling_window_sensitivity_forecasts$forecast_counts <- rolling_window_forecast_counts
 
 # Save the object as binary file (master object contains: - rolling-window settings, forecast results for each rolling-window size, forecast count diagnostics)
@@ -235,7 +235,9 @@ rolling_window_sensitivity_forecasts$forecast_counts |>
 quantile_error_values <- c(-0.1, -0.05, -0.01, -0.005, -0.001, 0.001, 0.005, 0.01, 0.05, 0.1)
 
 # Remove 0 value in the quantile error because it is identical to oracle model
+# Check whether any quantile-error value is effectively zero (If yes, there is TRUE in zero_quantile_error)
 zero_quantile_error <- abs(quantile_error_values) < .Machine$double.eps^0.5
+# Checks whether at least one quantile-error value is effectively zero
 if (any(zero_quantile_error)) {
   warning(
     "quantile_error_values contains 0. Quantile_Error = 0 is the same as ",
@@ -244,6 +246,7 @@ if (any(zero_quantile_error)) {
     "Removing 0 from quantile_error_values.",
     call. = FALSE
   )
+  # Keep values that are not zero in "quantile_error_values"
   quantile_error_values <- quantile_error_values[!zero_quantile_error]
 }
 
@@ -281,7 +284,7 @@ quantile_error_sensitivity_forecasts <- list(
     horizons = horizons,
     initial_window = initial_window,
     included_models = c(
-      # Records perturbed models + 5 benchmark model in this experiment
+      # Records perturbed models + 5 benchmark model in "model settings"
       "Oracle_GJRGARCH_Perturbed",
       names(model_settings)
     )
@@ -296,7 +299,7 @@ for (qerr in quantile_error_values) {
   qerr_key <- make_quantile_error_key(qerr)
   qerr_label <- make_quantile_error_label(qerr)
 
-  # Configure perturbed model 
+  # Creates a model setting list for the perturbed oracle model (similar to "model_settings")
   perturbed_oracle_setting <- list(
     Oracle_GJRGARCH_Perturbed = list(
       method = "garch",
@@ -320,7 +323,7 @@ for (qerr in quantile_error_values) {
   quantile_error_sensitivity_forecasts$results[[qerr_key]] <- list(
     quantile_error = qerr,
     quantile_error_label = qerr_label,
-    # Combine the perturbed with existing benchmark model
+    # Combine the perturbed model with existing benchmark model (5 benchmark models)
     model_evals = c(perturbed_oracle_forecast, model_evals)
   )
 }
@@ -335,7 +338,7 @@ saveRDS(
 # Omega Sensitivity Forecasts
 ```{r cache=TRUE, eval=FALSE}
 # Set the target forecast horizon 
-omega_horizons <- 1
+omega_horizons <- 1:10
 # scale the baseline variance constant up and down to test how model performance changes under different baseline volatility levels
 omega_multipliers <- c(0.1, 1, 10, 100, 1000, 10000)
 # Set seed = to the one in simulate_date
@@ -366,11 +369,12 @@ for (j in seq_along(omega_values)) {
   # Extracts the scaling multiplier and the corresponding omega value
   omega_multiplier <- omega_multipliers[j]
   omega_value <- omega_values[j]
-  # Constructs a valid list key label for storing results
+  # Constructs a valid list key label for storing results (Replace "." with "_")
   omega_key <- paste0("omega_x", gsub("\\.", "_", omega_multiplier))
 
-  # Copies the baseline parameter set and replaces the original omega entry with the newly scaled omega value
+  # Copies the baseline parameter set
   params_omega <- base_params
+  # Replaces the original omega value with the new scaled omega value.
   params_omega$omega <- omega_value
 
   # Creates a GJR-GARCH specification locking in params_omega as the new true data-generating process
@@ -381,7 +385,7 @@ for (j in seq_along(omega_values)) {
 
   # Set seed to ensure reproducibility 
   set.seed(omega_seed)
-  # Run simulation
+  # Simulates a return path from the current omega-adjusted GJR-GARCH model
   sim_path_omega <- rugarch::ugarchpath(
     sim_spec_omega,
     n.sim = 1000,
@@ -427,9 +431,11 @@ for (j in seq_along(omega_values)) {
     )
   )
 
-  # Executes rolling out-of-sample Value-at-Risk forecasts across all five models
+  # Executes expanding out-of-sample Value-at-Risk forecasts across all five models
   omega_model_evals <- run_forecast_benchmark(
+    # Put in the 5 benchmark model setting (Oracle with revised omega value)
     model_settings = omega_model_settings,
+    # Use the simulate return from revised omega value
     actual_returns = sim_returns_omega,
     alpha = alpha,
     horizons = omega_horizons,
@@ -453,4 +459,5 @@ saveRDS(
   omega_sensitivity_forecasts,
   file.path("data", "omega_sensitivity_forecasts.rds")
 )
+
 ```

@@ -37,7 +37,9 @@ horizons <- forecast_results$horizons
 
 ```{r}
 # compute forecast error metrics across all models and horizons
+# "loss results" contain individual loss results for each model, actual return matrices, hit/violation matrices, pinball loss matrices, long-format loss tables,complete common loss samples, pinball loss summaries, violation summaries.
 loss_results <- compute_all_losses(
+  # "model_evals" contains 5 benchmark models
   model_evals = model_evals,
   actual_returns = sim_returns,
   alpha = alpha,
@@ -54,9 +56,11 @@ loss_results$loss_evals$Oracle_GJRGARCH$loss_df |> tail()
 
 ```{r}
 # Extract the pinball loss summary table from loss_results
-pinball_summary_wide <- loss_results$pinball_summary_wide
-# # Extract the violation summary table from loss_results
-violation_summary_wide <- loss_results$violation_summary_wide
+pinball_summary_wide <- loss_results$pinball_summary_wide |>
+  dplyr::arrange(as.numeric(gsub("H", "", Horizon)))
+# Extract the violation summary table from loss_results
+violation_summary_wide <- loss_results$violation_summary_wide |>
+  dplyr::arrange(as.numeric(gsub("H", "", Horizon)))
 
 pinball_summary_wide
 violation_summary_wide
@@ -87,14 +91,24 @@ write.csv(
   file.path("results", "violation_summary_wide.csv"),
   row.names = FALSE
 )
+
+saveRDS(
+  pinball_summary_wide,
+  file.path("data", "pinball_summary_wide.rds")
+)
+
+saveRDS(
+  violation_summary_wide,
+  file.path("data", "violation_summary_wide.rds")
+)
 ```
 
 ## Evaluation Sample Size Sensitivity Losses
 ```{r}
 # Keep initial_window fixed at 200, then truncate the existing out-of-sample losses.
 # This isolates the effect of using fewer evaluation observations.
-evaluation_sizes <- c(200, 400, 600)
-# Specifies that data truncation uses the latest complete evaluation observations
+evaluation_sizes <- c(100, 200, 300, 400, 500, 600, 700)
+# Specifies that data truncationto take observations from the end of the evaluation sample
 evaluation_sample_from <- "end"
 
 # Create a master list to store the configuration setting and output result
@@ -126,7 +140,7 @@ for (n_eval in evaluation_sizes) {
     horizons = horizons
   )
 
-  # Recalculates mean pinball loss summaries (both long and wide formats) on the truncated loss dataset
+  # Recalculates mean pinball loss summaries (both long and wide formats) on the truncated loss dataset (contain pinball_summary & pinball_summary_wide)
   tmp_pinball <- summarise_loss_long_pinball(tmp_loss_long)
 
   # Save the output result into the master list
@@ -134,6 +148,7 @@ for (n_eval in evaluation_sizes) {
     evaluation_size = n_eval,
     evaluation_sample_from = evaluation_sample_from,
     loss_long = tmp_loss_long,
+    # pinball_summary contains Model, Horizon, N_Forecasts, Mean_Pinball_Loss
     pinball_summary = tmp_pinball$pinball_summary,
     pinball_summary_wide = tmp_pinball$pinball_summary_wide
   )
@@ -289,7 +304,7 @@ write.csv(
 )
 ```
 
-## Quantile Error Sensitivity Losses
+## Quantile Perturbation Sensitivity Losses
 ```{r}
 # Load the quantile error forecast
 quantile_error_sensitivity_forecasts <- readRDS(
@@ -388,6 +403,11 @@ write.csv(
   clean_quantile_error_pinball_summary,
   file.path("results", "quantile_error_pinball_summary_by_horizon.csv"),
   row.names = FALSE
+)
+
+saveRDS(
+  clean_quantile_error_pinball_summary,
+  file.path("data", "clean_quantile_error_pinball_summary.rds")
 )
 ```
 
