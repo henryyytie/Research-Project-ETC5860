@@ -31,7 +31,8 @@ sim_returns
 ```{r}
 alpha <- 0.05
 initial_window <- 200
-horizons <- 1:20
+horizons <- 1:10
+window_type <- "rolling"
 ```
 
 ## 5 Benchmark Models 
@@ -71,16 +72,17 @@ model_settings <- list(
 )
 ```
 
-## Run Expanding-Window Forecasts
+## Run Rolling-Window Forecasts
 
 ```{r cache=FALSE}
-# Run expanding window forecasts for every model
+# Run fixed rolling-window forecasts (W = 200) for all models
 model_evals <- run_forecast_benchmark(
   model_settings = model_settings,
   actual_returns = sim_returns,
   alpha = alpha,
   horizons = horizons,
-  initial_window = initial_window
+  initial_window = initial_window,
+  window_type = window_type
 )
 ```
 
@@ -338,7 +340,7 @@ saveRDS(
 # Omega Sensitivity Forecasts
 ```{r cache=TRUE, eval=FALSE}
 # Set the target forecast horizon 
-omega_horizons <- 1
+omega_horizons <- 1:10
 # scale the baseline variance constant up and down to test how model performance changes under different baseline volatility levels
 omega_multipliers <- c(0.1, 1, 10, 100, 1000, 10000)
 # Set seed = to the one in simulate_date
@@ -439,7 +441,8 @@ for (j in seq_along(omega_values)) {
     actual_returns = sim_returns_omega,
     alpha = alpha,
     horizons = omega_horizons,
-    initial_window = initial_window
+    initial_window = initial_window,
+    window_type = window_type
   )
 
   # Saves all inputs, generated data series, specifications, and benchmark output objects for this loop pass into the master results list
@@ -459,4 +462,5 @@ saveRDS(
   omega_sensitivity_forecasts,
   file.path("data", "omega_sensitivity_forecasts.rds")
 )
+
 ```

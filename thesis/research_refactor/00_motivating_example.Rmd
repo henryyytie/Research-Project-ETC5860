@@ -80,7 +80,7 @@ model_settings <- list(
 names(model_settings)
 ```
 
-## Expanding-Window Forecasts
+## Rolling-Window Forecasts
 
 ```{r cache=TRUE}
 model_evals <- run_forecast_benchmark(

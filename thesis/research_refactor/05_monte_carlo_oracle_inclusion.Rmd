@@ -38,7 +38,7 @@ initial_window <- 200
 window_type <- "rolling"
 
 # MCS bootstrap settings
-mcs_alpha <- 0.20
+mcs_alpha <- 0.05
 mcs_B <- 5000
 mcs_statistic <- "Tmax"
 
@@ -483,8 +483,31 @@ monte_carlo_oracle_rank_distribution_by_horizon
 ## Summarise MCS And Nemenyi Inclusion Rates
 
 ```{r}
-# Combined the test result across all replication into one table
-monte_carlo_test_inclusion <- dplyr::bind_rows(test_inclusion_tables)
+# Combine the test results across all Monte Carlo replications
+monte_carlo_test_inclusion <- dplyr::bind_rows(test_inclusion_tables) |>
+  dplyr::group_by(Replication, Horizon) |>
+  dplyr::mutate(
+
+    # Nemenyi is considered applied when the comparison-set
+    # indicator is available for the models in that replication.
+    Nemenyi_Applied = !all(
+      is.na(Nemenyi_Not_Different_From_Best)
+    ),
+
+    # Procedure-level retention indicator:
+    # - if Nemenyi was applied, use the Nemenyi comparison set;
+    # - if Friedman did not reject and Nemenyi was not applied,
+    #   treat all models as statistically indistinguishable/retained.
+    Nemenyi_Retained = dplyr::if_else(
+      Nemenyi_Applied,
+      dplyr::coalesce(
+        Nemenyi_Not_Different_From_Best,
+        FALSE
+      ),
+      TRUE
+    )
+  ) |>
+  dplyr::ungroup()
 
 # Creates the Monte Carlo inclusion-rate summary by model and horizon
 monte_carlo_inclusion_rates_by_model_horizon <- monte_carlo_test_inclusion |>
@@ -497,8 +520,8 @@ monte_carlo_inclusion_rates_by_model_horizon <- monte_carlo_test_inclusion |>
     MCS_Inclusion_Rate = 100 * mean(MCS_Included, na.rm = TRUE),
     # Compute the % of replications where the model had the best average Nemenyi rank
     Nemenyi_Best_Rate = 100 * mean(Nemenyi_Best, na.rm = TRUE),
-    # Compute the % of replications where the model was not significantly different from the best-ranked model under the Nemenyi test
-    Nemenyi_Not_Different_Rate = 100 * mean(Nemenyi_Not_Different_From_Best,na.rm = TRUE),
+    # % of all Monte Carlo replications in which the model is retained in the Friedman-Nemenyi procedure-level set
+    Nemenyi_Not_Different_Rate =100 * mean(Nemenyi_Retained),
     # Compute the average Nemenyi rank across Monte Carlo replications
     Mean_Nemenyi_Rank = mean(Nemenyi_Mean_Rank, na.rm = TRUE),
     # Compute the average percentage of forecast dates where the model was ranked first
@@ -527,8 +550,8 @@ monte_carlo_inclusion_rates_by_model <- monte_carlo_test_inclusion |>
     MCS_Inclusion_Rate = 100 * mean(MCS_Included, na.rm = TRUE),
     # Compute the % of replications where the model had the best average Nemenyi rank
     Nemenyi_Best_Rate = 100 * mean(Nemenyi_Best, na.rm = TRUE),
-    # Compute the % of replications where the model was not significantly different from the best-ranked model under the Nemenyi test
-    Nemenyi_Not_Different_Rate = 100 * mean(Nemenyi_Not_Different_From_Best,na.rm = TRUE),
+    # % of all Monte Carlo replications in which the model is retained in the Friedman-Nemenyi procedure-level set
+    Nemenyi_Not_Different_Rate =100 * mean(Nemenyi_Retained),
     # Compute the average Nemenyi rank across Monte Carlo replications
     Mean_Nemenyi_Rank = mean(Nemenyi_Mean_Rank, na.rm = TRUE),
     # Compute the average percentage of forecast dates where the model was ranked first
@@ -613,6 +636,207 @@ saveRDS(
   file.path("data", "monte_carlo_oracle_inclusion_results.rds")
 )
 
-
 monte_carlo_forecast_counts
+monte_carlo_oracle_inclusion_results
 ```
+
+```{r}
+names(monte_carlo_oracle_inclusion_results$test_inclusion)
+
+head(monte_carlo_oracle_inclusion_results$test_inclusion)
+
+names(monte_carlo_oracle_inclusion_results$oracle_inclusion_rates_by_horizon)
+
+monte_carlo_oracle_inclusion_results$oracle_inclusion_rates_by_horizon
+
+names(monte_carlo_oracle_inclusion_results$oracle_rank_distribution_by_horizon)
+
+monte_carlo_oracle_inclusion_results$oracle_rank_distribution_by_horizon
+```
+
+```{r}
+mc_h1 <- monte_carlo_oracle_inclusion_results$test_inclusion |>
+  dplyr::filter(Horizon == "H1")
+
+mc_replication_summary <- mc_h1 |>
+  dplyr::group_by(Replication) |>
+  dplyr::summarise(
+
+    # -----------------------------------------------------
+    # MCS
+    # -----------------------------------------------------
+    MCS_N_Retained = sum(
+      MCS_Included %in% TRUE
+    ),
+
+    MCS_Oracle_Retained = any(
+      Model == "Oracle_GJRGARCH" &
+        MCS_Included %in% TRUE
+    ),
+
+    MCS_Singleton_Oracle =
+      MCS_Oracle_Retained &
+      MCS_N_Retained == 1,
+
+    # -----------------------------------------------------
+    # Friedman--Nemenyi
+    # -----------------------------------------------------
+    Nemenyi_N_Retained = sum(
+      Nemenyi_Not_Different_From_Best %in% TRUE
+    ),
+
+    Nemenyi_Oracle_Best = any(
+      Model == "Oracle_GJRGARCH" &
+        Nemenyi_Best %in% TRUE
+    ),
+
+    Nemenyi_Oracle_Retained = any(
+      Model == "Oracle_GJRGARCH" &
+        Nemenyi_Not_Different_From_Best %in% TRUE
+    ),
+
+    Nemenyi_Singleton_Oracle =
+      Nemenyi_Oracle_Best &
+      Nemenyi_Oracle_Retained &
+      Nemenyi_N_Retained == 1,
+
+    .groups = "drop"
+  )
+```
+
+```{r}
+singleton_summary <- tibble::tibble(
+  Procedure = c(
+    "Friedman–Nemenyi",
+    "Model Confidence Set"
+  ),
+
+  Singleton_Oracle_Rate = c(
+    mean(
+      mc_replication_summary$Nemenyi_Singleton_Oracle
+    ) * 100,
+
+    mean(
+      mc_replication_summary$MCS_Singleton_Oracle
+    ) * 100
+  )
+)
+
+singleton_summary
+```
+
+```{r}
+table(
+  mc_h1$Nemenyi_Not_Different_From_Best,
+  useNA = "ifany"
+)
+
+mc_h1 |>
+  dplyr::group_by(Replication) |>
+  dplyr::summarise(
+    N_missing = sum(
+      is.na(Nemenyi_Not_Different_From_Best)
+    ),
+    N_true = sum(
+      Nemenyi_Not_Different_From_Best %in% TRUE
+    )
+  ) |>
+  dplyr::count(N_missing, N_true)
+```
+```{r}
+mc_replication_summary <- mc_h1 |>
+  dplyr::group_by(Replication) |>
+  dplyr::summarise(
+
+    # -----------------------------------------------------
+    # Was Nemenyi actually applied?
+    # If all five values are NA, Friedman did not reject.
+    # -----------------------------------------------------
+    Nemenyi_Applied =
+      !all(is.na(Nemenyi_Not_Different_From_Best)),
+
+    # -----------------------------------------------------
+    # Nemenyi retained-set size
+    # If Nemenyi was not applied, all 5 models are treated
+    # as statistically indistinguishable.
+    # -----------------------------------------------------
+    Nemenyi_N_Retained =
+      ifelse(
+        Nemenyi_Applied,
+        sum(
+          Nemenyi_Not_Different_From_Best %in% TRUE
+        ),
+        5
+      ),
+
+    # -----------------------------------------------------
+    # Oracle retained by Friedman--Nemenyi
+    # If Friedman does not reject, Oracle is retained.
+    # -----------------------------------------------------
+    Nemenyi_Oracle_Retained =
+      ifelse(
+        Nemenyi_Applied,
+        any(
+          Model == "Oracle_GJRGARCH" &
+            Nemenyi_Not_Different_From_Best %in% TRUE
+        ),
+        TRUE
+      ),
+
+    # Was Oracle the best-ranked model?
+    Nemenyi_Oracle_Best =
+      any(
+        Model == "Oracle_GJRGARCH" &
+          Nemenyi_Best %in% TRUE,
+        na.rm = TRUE
+      ),
+
+    # Strict singleton-oracle criterion
+    Nemenyi_Singleton_Oracle =
+      Nemenyi_Applied &
+      Nemenyi_Oracle_Best &
+      Nemenyi_Oracle_Retained &
+      Nemenyi_N_Retained == 1,
+
+    # -----------------------------------------------------
+    # MCS
+    # -----------------------------------------------------
+    MCS_N_Retained =
+      sum(MCS_Included %in% TRUE),
+
+    MCS_Oracle_Retained =
+      any(
+        Model == "Oracle_GJRGARCH" &
+          MCS_Included %in% TRUE
+      ),
+
+    MCS_Singleton_Oracle =
+      MCS_Oracle_Retained &
+      MCS_N_Retained == 1,
+
+    .groups = "drop"
+  )
+
+mc_replication_summary |>
+  dplyr::summarise(
+    Nemenyi_Oracle_Inclusion =
+      mean(Nemenyi_Oracle_Retained) * 100,
+
+    Nemenyi_Singleton_Oracle =
+      mean(Nemenyi_Singleton_Oracle) * 100,
+
+    Nemenyi_Mean_N_Retained =
+      mean(Nemenyi_N_Retained),
+
+    MCS_Oracle_Inclusion =
+      mean(MCS_Oracle_Retained) * 100,
+
+    MCS_Singleton_Oracle =
+      mean(MCS_Singleton_Oracle) * 100,
+
+    MCS_Mean_N_Retained =
+      mean(MCS_N_Retained)
+  )
+```
+
+

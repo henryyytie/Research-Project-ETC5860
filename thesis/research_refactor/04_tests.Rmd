@@ -361,7 +361,7 @@ write.csv(
 )
 ```
 
-## Quantile Error Sensitivity Tests
+## Quantile Perturbation Sensitivity Tests
 ```{r}
 # Load the quantile loss binary file 
 quantile_error_sensitivity_losses <- readRDS(
@@ -510,11 +510,21 @@ write.csv(
   row.names = FALSE
 )
 
+saveRDS(
+  quantile_error_mcs_matrix,
+  file.path("data", "quantile_error_mcs_matrix.rds")
+)
+
 # Export Nemenyi result into csv file
 write.csv(
   quantile_error_nemenyi_matrix,
   file.path("results", "quantile_error_nemenyi_summary_by_horizon.csv"),
   row.names = FALSE
+)
+
+saveRDS(
+  quantile_error_nemenyi_matrix,
+  file.path("data", "quantile_error_nemenyi_matrix.rds")
 )
 ```
 
@@ -660,4 +670,13 @@ write.csv(
   file.path("results", "omega_final_summary.csv"),
   row.names = FALSE
 )
+```
+
+
+```{r}
+names(omega_sensitivity_tests$nemenyi_summary)
+names(omega_sensitivity_tests$mcs_summary)
+
+head(omega_sensitivity_tests$nemenyi_summary)
+head(omega_sensitivity_tests$mcs_summary)
 ```

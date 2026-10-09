@@ -91,6 +91,16 @@ write.csv(
   file.path("results", "violation_summary_wide.csv"),
   row.names = FALSE
 )
+
+saveRDS(
+  pinball_summary_wide,
+  file.path("data", "pinball_summary_wide.rds")
+)
+
+saveRDS(
+  violation_summary_wide,
+  file.path("data", "violation_summary_wide.rds")
+)
 ```
 
 ## Evaluation Sample Size Sensitivity Losses
@@ -294,7 +304,7 @@ write.csv(
 )
 ```
 
-## Quantile Error Sensitivity Losses
+## Quantile Perturbation Sensitivity Losses
 ```{r}
 # Load the quantile error forecast
 quantile_error_sensitivity_forecasts <- readRDS(
@@ -393,6 +403,11 @@ write.csv(
   clean_quantile_error_pinball_summary,
   file.path("results", "quantile_error_pinball_summary_by_horizon.csv"),
   row.names = FALSE
+)
+
+saveRDS(
+  clean_quantile_error_pinball_summary,
+  file.path("data", "clean_quantile_error_pinball_summary.rds")
 )
 ```
 
