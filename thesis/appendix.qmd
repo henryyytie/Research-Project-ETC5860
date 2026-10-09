@@ -1,4 +1,4 @@
-# Appendix A: Additional Results {.unnumbered}
+# Appendix A: Additional Results {.unnumbered #sec-appendix}
 
 ## A.1 Motivating example: complete forecast-horizon results {.unnumbered #sec-appendix-ch3-horizons}
 
@@ -314,24 +314,358 @@ appendix_test_comparison |>
 The following tables report additional simulation results across forecast
 horizons $h=1,\ldots,10$.
 
-## A.2 Baseline results across additional horizons {.unnumbered}
+## A.2 Baseline results across additional horizons {#sec-baseline-appendix}
+
+### A.2.1 Additional baseline forecast performance {#sec-baseline-performance-appendix .unnumbered}
+
+The following tables report the mean pinball loss, empirical VaR violation rate and mean rank for forecast horizons from $h=2,\ldots,10$, complementing the one-period-ahead baseline results presented in Chapter 4.
+
+```{r}
+#| label: setup-appendix-baseline
+#| echo: false
+#| warning: false
+#| message: false
+#| include: false
+
+library(dplyr)
+library(tidyr)
+library(gt)
+
+pinball_summary_wide <- readRDS(
+  file.path(
+    "research_refactor",
+    "data",
+    "pinball_summary_wide.rds"
+  )
+)
+
+violation_summary_wide <- readRDS(
+  file.path(
+    "research_refactor",
+    "data",
+    "violation_summary_wide.rds"
+  )
+)
+
+test_results <- readRDS(
+   file.path(
+    "research_refactor",
+    "data",
+    "test_results.rds"
+  )
+)
+
+nemenyi_all_horizons <- test_results$nemenyi_all_horizons
+
+# =========================================================
+# 1. Select additional forecast horizons
+# =========================================================
+
+appendix_horizons <- paste0("H", 2:10)
+
+# =========================================================
+# 2. Mean pinball loss
+# =========================================================
+
+pinball_appendix <- pinball_summary_wide |>
+  filter(Horizon %in% appendix_horizons) |>
+  pivot_longer(
+    cols = -Horizon,
+    names_to = "Model",
+    values_to = "Mean_Pinball_Loss"
+  )
+
+# =========================================================
+# 3. Empirical VaR violation rate
+# =========================================================
+
+violation_appendix <- violation_summary_wide |>
+  filter(Horizon %in% appendix_horizons) |>
+  pivot_longer(
+    cols = -Horizon,
+    names_to = "Model",
+    values_to = "Violation_Rate"
+  )
+
+# =========================================================
+# 4. Mean rank from Friedman–Nemenyi analysis
+# =========================================================
+
+rank_appendix <- nemenyi_all_horizons$Rank_Summary |>
+  filter(Horizon %in% appendix_horizons) |>
+  select(
+    Horizon,
+    Model,
+    Mean_Rank
+  )
+
+# =========================================================
+# 5. Combine the three performance measures
+# =========================================================
+
+baseline_performance_appendix <- pinball_appendix |>
+  left_join(
+    violation_appendix,
+    by = c("Horizon", "Model")
+  ) |>
+  left_join(
+    rank_appendix,
+    by = c("Horizon", "Model")
+  ) |>
+  mutate(
+    Mean_Pinball_Loss = Mean_Pinball_Loss * 100,
+
+    Model = recode(
+      Model,
+      "Oracle_GJRGARCH" = "Oracle GJR-GARCH",
+      "gjrGARCH" = "Estimated GJR-GARCH",
+      "eGARCH" = "EGARCH",
+      "sGARCH" = "GARCH",
+      "HS" = "Historical Simulation"
+    ),
+
+    Model = factor(
+      Model,
+      levels = c(
+        "Oracle GJR-GARCH",
+        "Estimated GJR-GARCH",
+        "EGARCH",
+        "GARCH",
+        "Historical Simulation"
+      )
+    ),
+
+    Horizon_Number = as.integer(
+      sub("H", "", Horizon)
+    )
+  ) |>
+  arrange(
+    Horizon_Number,
+    Model
+  ) |>
+  select(
+    Horizon,
+    Horizon_Number,
+    Model,
+    Mean_Pinball_Loss,
+    Violation_Rate,
+    Mean_Rank
+  )
+
+# =========================================================
+# 6. Function to produce one baseline performance table
+# =========================================================
+
+make_baseline_appendix_table <- function(data, h) {
+
+  table_data <- data |>
+    filter(Horizon_Number == h) |>
+    select(
+      Model,
+      Mean_Pinball_Loss,
+      Violation_Rate,
+      Mean_Rank
+    )
+
+  table_data |>
+    gt() |>
+
+    # Column labels
+    cols_label(
+      Model = "Model",
+      Mean_Pinball_Loss = "Mean pinball loss (×100)",
+      Violation_Rate = "Violation rate",
+      Mean_Rank = "Mean rank"
+    ) |>
+
+    # Mean pinball loss formatting
+    fmt_number(
+      columns = Mean_Pinball_Loss,
+      decimals = 4
+    ) |>
+
+    # Violation rate formatting
+    fmt_percent(
+      columns = Violation_Rate,
+      decimals = 2
+    ) |>
+
+    # Mean rank formatting
+    fmt_number(
+      columns = Mean_Rank,
+      decimals = 3
+    ) |>
+
+    # Alignment
+    cols_align(
+      align = "center",
+      columns = -Model
+    ) |>
+
+    # General formatting
+    tab_options(
+      table.font.size = px(9),
+      data_row.padding = px(3),
+      column_labels.padding = px(4),
+      table.width = pct(100)
+    )
+}
+```
+
+#### Forecast horizon $h=2$ {.unnumbered}
+
+```{r}
+#| label: tbl-appendix-baseline-h2
+#| tbl-cap: "Baseline forecast performance at h = 2. Mean pinball loss values are multiplied by 100"
+#| echo: false
+#| warning: false
+#| message: false
+
+make_baseline_appendix_table(
+  baseline_performance_appendix,
+  2
+)
+```
+
+#### Forecast horizon $h=3$ {.unnumbered}
+
+```{r}
+#| label: tbl-appendix-baseline-h3
+#| tbl-cap: "Baseline forecast performance at h = 3. Mean pinball loss values are multiplied by 100"
+#| echo: false
+#| warning: false
+#| message: false
+
+make_baseline_appendix_table(
+  baseline_performance_appendix,
+  3
+)
+```
+
+#### Forecast horizon $h=4$ {.unnumbered}
+
+```{r}
+#| label: tbl-appendix-baseline-h4
+#| tbl-cap: "Baseline forecast performance at h = 4. Mean pinball loss values are multiplied by 100"
+#| echo: false
+#| warning: false
+#| message: false
+
+make_baseline_appendix_table(
+  baseline_performance_appendix,
+  4
+)
+```
+
+#### Forecast horizon $h=5$ {.unnumbered}
+
+```{r}
+#| label: tbl-appendix-baseline-h5
+#| tbl-cap: "Baseline forecast performance at h = 5. Mean pinball loss values are multiplied by 100"
+#| echo: false
+#| warning: false
+#| message: false
+
+make_baseline_appendix_table(
+  baseline_performance_appendix,
+  5
+)
+```
+
+#### Forecast horizon $h=6$ {.unnumbered}
+
+```{r}
+#| label: tbl-appendix-baseline-h6
+#| tbl-cap: "Baseline forecast performance at h = 6. Mean pinball loss values are multiplied by 100"
+#| echo: false
+#| warning: false
+#| message: false
+
+make_baseline_appendix_table(
+  baseline_performance_appendix,
+  6
+)
+```
+
+#### Forecast horizon $h=7$ {.unnumbered}
+
+```{r}
+#| label: tbl-appendix-baseline-h7
+#| tbl-cap: "Baseline forecast performance at h = 7. Mean pinball loss values are multiplied by 100"
+#| echo: false
+#| warning: false
+#| message: false
+
+make_baseline_appendix_table(
+  baseline_performance_appendix,
+  7
+)
+```
+
+#### Forecast horizon $h=8$ {.unnumbered}
+
+```{r}
+#| label: tbl-appendix-baseline-h8
+#| tbl-cap: "Baseline forecast performance at h = 8. Mean pinball loss values are multiplied by 100"
+#| echo: false
+#| warning: false
+#| message: false
+
+make_baseline_appendix_table(
+  baseline_performance_appendix,
+  8
+)
+```
+
+#### Forecast horizon $h=9$ {.unnumbered}
+
+```{r}
+#| label: tbl-appendix-baseline-h9
+#| tbl-cap: "Baseline forecast performance at h = 9. Mean pinball loss values are multiplied by 100"
+#| echo: false
+#| warning: false
+#| message: false
+
+make_baseline_appendix_table(
+  baseline_performance_appendix,
+  9
+)
+```
+
+#### Forecast horizon $h=10$ {.unnumbered}
+
+```{r}
+#| label: tbl-appendix-baseline-h10
+#| tbl-cap: "Baseline forecast performance at h = 10. Mean pinball loss values are multiplied by 100"
+#| echo: false
+#| warning: false
+#| message: false
+
+make_baseline_appendix_table(
+  baseline_performance_appendix,
+  10
+)
+```
+
+### A.2.2 Additional baseline statistical results {.unnumbered}
 
 @tbl-appendix-baseline-horizons reports the baseline results across
-forecast horizons $h=1,\ldots,10$.
+forecast horizons $h=2,\ldots,10$.
 
 ```{r}
 #| label: tbl-appendix-baseline-horizons
-#| tbl-cap: "Baseline Friedman--Nemenyi and MCS results across forecast horizons."
+#| tbl-cap: "Friedman–Nemenyi and MCS comparison under the baseline setting across forecast horizons h = 2 to 10"
 #| echo: false
 #| warning: false
 #| message: false
 
 library(dplyr)
+library(tidyr)
 library(stringr)
 library(gt)
 
 # =========================================================
-# 1. Load saved Chapter 5 test results
+# 1. Load saved baseline results
 # =========================================================
 
 test_results <- readRDS(
@@ -342,160 +676,184 @@ test_results <- readRDS(
   )
 )
 
-
-# =========================================================
-# 2. Extract all-horizon results
-# =========================================================
-
 nemenyi_results <-
   test_results$nemenyi_all_horizons$Not_Different_Summary
 
 mcs_results <-
   test_results$mcs_all_horizons$Included_Summary
 
+# =========================================================
+# 2. Helper functions
+# =========================================================
+
+clean_baseline_model_names <- function(x) {
+  x |>
+    str_replace_all("Oracle_GJRGARCH", "Oracle GJR-GARCH") |>
+    str_replace_all("gjrGARCH", "Estimated GJR-GARCH") |>
+    str_replace_all("eGARCH", "EGARCH") |>
+    str_replace_all("sGARCH", "GARCH") |>
+    str_replace_all("\\bHS\\b", "Historical Simulation")
+}
+
+count_models <- function(x) {
+  ifelse(
+    is.na(x) | trimws(x) == "",
+    0L,
+    lengths(strsplit(as.character(x), ",\\s*"))
+  )
+}
+
+oracle_in_set <- function(x) {
+  if_else(
+    str_detect(
+      coalesce(x, ""),
+      "(^|,\\s*)Oracle_GJRGARCH($|,)"
+    ),
+    "Yes",
+    "No"
+  )
+}
 
 # =========================================================
-# 3. Combine Nemenyi and MCS results
+# 3. Friedman–Nemenyi rows
 # =========================================================
 
-baseline_table <-
-  nemenyi_results |>
-
-  dplyr::select(
-    Horizon,
-    N = N_Forecasts,
-    Nemenyi_Best = Best_Model,
-    Nemenyi_Set =
+nemenyi_table <- nemenyi_results |>
+  mutate(
+    Horizon_Number = as.integer(str_remove(Horizon, "^H")),
+    Procedure = "Friedman–Nemenyi",
+    Statistical_Result = "Nemenyi comparison set",
+    Best_Ranked = clean_baseline_model_names(Best_Model),
+    Competitive_Set = clean_baseline_model_names(
       Models_Not_Significantly_Different_From_Best
+    ),
+    Number_Retained = count_models(
+      Models_Not_Significantly_Different_From_Best
+    ),
+    Oracle_Retained = oracle_in_set(
+      Models_Not_Significantly_Different_From_Best
+    )
   ) |>
-
-  dplyr::left_join(
-    mcs_results |>
-      dplyr::select(
-        Horizon,
-        MCS_Set = Included_Models
-      ),
-    by = "Horizon"
-  ) |>
-
-  # -------------------------------------------------------
-  # Extract numerical horizon
-  # -------------------------------------------------------
-
-  dplyr::mutate(
-    Horizon_Number =
-      as.numeric(
-        stringr::str_remove(
-          Horizon,
-          "H"
-        )
-      )
-  ) |>
-
-  # -------------------------------------------------------
-  # Keep only h = 1 to h = 10
-  # -------------------------------------------------------
-
-  dplyr::filter(
-    Horizon_Number >= 1,
-    Horizon_Number <= 10
-  ) |>
-
-  # -------------------------------------------------------
-  # Keep horizons in numerical order
-  # -------------------------------------------------------
-
-  dplyr::arrange(
-    Horizon_Number
-  ) |>
-
-  # -------------------------------------------------------
-  # Display horizon as h = 1, h = 2, ..., h = 10
-  # -------------------------------------------------------
-
-  dplyr::mutate(
-    Horizon =
-      paste0(
-        "h = ",
-        Horizon_Number
-      )
-  ) |>
-
-  # -------------------------------------------------------
-  # Select final table columns
-  # -------------------------------------------------------
-
-  dplyr::select(
-    Horizon,
-    N,
-    Nemenyi_Best,
-    Nemenyi_Set,
-    MCS_Set
+  filter(Horizon_Number %in% 2:10) |>
+  select(
+    Horizon_Number,
+    Procedure,
+    Statistical_Result,
+    Best_Ranked,
+    Competitive_Set,
+    Number_Retained,
+    Oracle_Retained
   )
 
+# =========================================================
+# 4. MCS rows
+# =========================================================
+
+mcs_table <- mcs_results |>
+  mutate(
+    Horizon_Number = as.integer(str_remove(Horizon, "^H")),
+    Procedure = "Model Confidence Set",
+    Statistical_Result = "Final superior model set",
+    Best_Ranked = "—",
+    Competitive_Set = clean_baseline_model_names(Included_Models),
+    Number_Retained = count_models(Included_Models),
+    Oracle_Retained = oracle_in_set(Included_Models)
+  ) |>
+  filter(Horizon_Number %in% 2:10) |>
+  select(
+    Horizon_Number,
+    Procedure,
+    Statistical_Result,
+    Best_Ranked,
+    Competitive_Set,
+    Number_Retained,
+    Oracle_Retained
+  )
 
 # =========================================================
-# 4. Produce appendix table
+# 5. Combine results
 # =========================================================
 
-baseline_table |>
+baseline_appendix_comparison <- bind_rows(
+  nemenyi_table,
+  mcs_table
+) |>
+  mutate(
+    Procedure_Order = if_else(
+      Procedure == "Friedman–Nemenyi", 1L, 2L
+    )
+  ) |>
+  arrange(Horizon_Number, Procedure_Order) |>
+  mutate(
+    Horizon = paste0("h = ", Horizon_Number)
+  ) |>
+  select(
+    Horizon,
+    Procedure,
+    Statistical_Result,
+    Best_Ranked,
+    Competitive_Set,
+    Number_Retained,
+    Oracle_Retained
+  )
 
-  gt::gt() |>
+# =========================================================
+# 6. Display appendix table
+# =========================================================
 
-  # -------------------------------------------------------
-  # Column labels
-  # -------------------------------------------------------
+baseline_appendix_comparison |>
+  gt() |>
 
-  gt::cols_label(
+  cols_label(
     Horizon = "Horizon",
-    N = "N",
-    Nemenyi_Best = "Nemenyi best",
-    Nemenyi_Set = "Nemenyi set",
-    MCS_Set = "MCS superior set"
+    Procedure = "Procedure",
+    Statistical_Result = "Statistical result",
+    Best_Ranked = "Best-ranked model",
+    Competitive_Set = "Competitive set",
+    Number_Retained = "Number retained",
+    Oracle_Retained = "Oracle retained"
   ) |>
 
-  # -------------------------------------------------------
-  # Alignment
-  # -------------------------------------------------------
-
-  gt::cols_align(
+  cols_align(
     align = "center",
     columns = c(
       Horizon,
-      N,
-      Nemenyi_Best
+      Procedure,
+      Statistical_Result,
+      Best_Ranked,
+      Number_Retained,
+      Oracle_Retained
     )
   ) |>
 
-  gt::cols_align(
+  cols_align(
     align = "left",
-    columns = c(
-      Nemenyi_Set,
-      MCS_Set
+    columns = Competitive_Set
+  ) |>
+
+  cols_width(
+    Horizon ~ pct(7),
+    Procedure ~ pct(15),
+    Statistical_Result ~ pct(15),
+    Best_Ranked ~ pct(15),
+    Competitive_Set ~ pct(30),
+    Number_Retained ~ pct(9),
+    Oracle_Retained ~ pct(9)
+  ) |>
+
+  tab_style(
+    style = cell_fill(color = "#FFF2CC"),
+    locations = cells_body(
+      columns = Oracle_Retained,
+      rows = Oracle_Retained == "No"
     )
   ) |>
 
-  # -------------------------------------------------------
-  # Column widths
-  # -------------------------------------------------------
-
-  gt::cols_width(
-    Horizon ~ gt::pct(10),
-    N ~ gt::pct(8),
-    Nemenyi_Best ~ gt::pct(18),
-    Nemenyi_Set ~ gt::pct(32),
-    MCS_Set ~ gt::pct(32)
-  ) |>
-
-  # -------------------------------------------------------
-  # General formatting
-  # -------------------------------------------------------
-
-  gt::tab_options(
-    table.font.size = gt::px(8),
-    data_row.padding = gt::px(3),
-    column_labels.padding = gt::px(4),
-    table.width = gt::pct(100)
+  tab_options(
+    table.font.size = px(8),
+    data_row.padding = px(3),
+    column_labels.padding = px(4),
+    table.width = pct(100)
   )
 ```
 
@@ -1383,12 +1741,9 @@ perturbation_gt |>
   )
 ```
 
-## Stress-test results across additional horizons {.unnumbered}
+## A.4 Stress-test results across additional horizons {.unnumbered}
 
-The following tables report the stress-test results across forecast horizons
-$h = 1,\ldots,10$.
-
-### A.4.1 Evaluation sample size {.unnumbered}
+### A.4.1 Evaluation sample size {#sec-evaluation-sample-appendix .unnumbered}
 
 The following tables extend the evaluation-sample-size stress test across forecast horizons $h = 1,\ldots,10$.
 
@@ -1903,7 +2258,7 @@ make_evaluation_table(
 )
 ```
 
-### A.4.2 Rolling-window size {.unnumbered}
+### A.4.2 Rolling-window size {#sec-rolling-window-size-appendix .unnumbered}
 
 The following tables extend the rolling-window-size stress test across forecast horizons $h = 1,\ldots,10$.
 

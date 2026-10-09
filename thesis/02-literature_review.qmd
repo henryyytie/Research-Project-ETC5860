@@ -91,9 +91,9 @@ R-
 \right).
 $$
 
-The pinball loss is asymmetric because errors on the two sides of the VaR forecast receive different weights. When the realised return is above or equal to the VaR forecast $(R_t\geq\widehat{\operatorname{VaR}}_{\tau})$, the loss becomes $\tau\left(R-\widehat{\operatorname{VaR}}_{\tau}\right).$ whereas when the realised return falls below the VaR forecast $(R_t<\widehat{\operatorname{VaR}}_{\tau})$, the loss becomes $(1-\tau)\left(\widehat{\operatorname{VaR}}_{\tau}-R\right).$
+The pinball loss is asymmetric because errors on the two sides of the VaR forecast receive different weights. When the realised return is above or equal to the VaR forecast $(R_t\geq\widehat{\operatorname{VaR}}_{\tau})$, the loss becomes $\tau\left(R-\widehat{\operatorname{VaR}}_{\tau}\right)$ whereas when the realised return falls below the VaR forecast $(R_t<\widehat{\operatorname{VaR}}_{\tau})$, the loss becomes $(1-\tau)\left(\widehat{\operatorname{VaR}}_{\tau}-R\right).$
 
-For a 95% VaR forecast expressed as the 5% return quantile, $\tau=0.05$. A return falling below the VaR threshold therefore receives a weight of $1-\tau=0.95$, whereas an observation above the threshold receives a weight of $\tau=0.05$. This asymmetry reflects the objective of accurately forecasting a lower-tail quantile rather than the centre of the return distribution.
+For a 95% VaR forecast expressed as the 5% return quantile, $\tau=0.05$, a return falling below the VaR threshold therefore receives a weight of $1-\tau=0.95$, whereas an observation above the threshold receives a weight of $\tau=0.05$. This asymmetry reflects the objective of accurately forecasting a lower-tail quantile rather than the centre of the return distribution.
 
 An important property of pinball loss is that its expected value is minimised when the forecast corresponds to the true $\tau$-quantile of the conditional distribution [@gneiting2011]. Therefore, it provides a consistent way of evaluating competing VaR forecasts. A smaller average pinball loss indicates better predictive performance at the chosen quantile level.
 
@@ -628,7 +628,7 @@ toy_model_summary |>
 
 ```
 
-@tbl-toy-model-summary highlights the contrast between loss magnitude and rank performance. The oracle forecast achieves the lower mean pinball loss, indicating better overall quantile-forecast performance according to the scoring rule. However, the perturbed forecast achieves the lower mean rank because it produces the smaller loss for most individual observations.
+@tbl-toy-model-summary highlights the contrast between loss magnitude and rank performance. The oracle forecast achieves lower mean pinball loss, indicating better overall quantile-forecast performance according to the scoring rule. However, the perturbed forecast achieves lower mean rank because it produces the smaller loss for most individual observations.
 
 ```{r}
 #| label: tbl-toy-test-summary
@@ -806,9 +806,7 @@ $$
 \beta \sigma_{t-1}^2,
 $$
 
-where $\mathbf{1}(\varepsilon_{t-1}<0)$ is an indicator function that equals one when the previous innovation is negative and zero otherwise. The parameter $\alpha$ captures the effect of the magnitude of the previous shock, $\beta$ captures volatility persistence, and $\gamma$ captures the additional effect of a negative shock on future volatility.
-
-For a positive shock, the indicator term equals zero, so the effect of the shock on conditional variance is $\alpha \varepsilon_{t-1}^2,$ whereas negative shock would have total effect of the shock $(\alpha+\gamma)\varepsilon_{t-1}^2.$
+where $\mathbf{1}(\varepsilon_{t-1}<0)$ is an indicator function that equals one when the previous innovation is negative and zero otherwise. The parameter $\alpha$ captures the effect of the magnitude of the previous shock, $\beta$ captures volatility persistence, and $\gamma$ captures the additional effect of a negative shock on future volatility. For a positive shock, the indicator term equals zero, so the effect of the shock on conditional variance is $\alpha \varepsilon_{t-1}^2,$ whereas negative shock would have total effect of the shock $(\alpha+\gamma)\varepsilon_{t-1}^2.$
 
 Therefore, when $\gamma>0$, negative shocks increase future volatility more than positive shocks of the same magnitude. When $\gamma=0$, the asymmetric term disappears and the specification reduces to the standard symmetric GARCH(1,1) form. A larger positive value of $\gamma$ indicates a stronger asymmetric response to negative shocks.
 

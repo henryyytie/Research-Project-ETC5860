@@ -9,10 +9,12 @@ book:
     - "01-introduction.qmd"
     - "02-literature_review.qmd"
     - "03-motivating_example.qmd"
-    - "04-methodology_and_experimental_design.qmd"
-    - "05-results_and_discussion.qmd"
-    - "06-conclusion.qmd"
-    
+    - "04-baseline_experimental_design_and_results.qmd"
+    - "05-perturbation_and_stress_test_analysis.qmd"
+    - "06-monte_carlo_analysis.qmd"
+    - "07-conclusion.qmd"
+    - "appendix.qmd"
+
 bibliography: thesisrefs.bib
 csl: american-statistical-association.csl
 degreetype: Master of Actuarial Studies
@@ -22,6 +24,6 @@ supervisor: "Prof. Anastasios Panagiotelis"
 
 format:
   monashhonours-typst: default
-
+  
 execute:
   freeze: auto

@@ -138,7 +138,7 @@ A similar pattern appears at horizon $h = 5$. GJR-GARCH again has the lowest mea
 
 These results show that no single model dominates according to both criteria. Historical Simulation provides the most accurate violation frequency across the three horizons, whereas the lowest pinball loss is achieved by GJR-GARCH at $h = 1$ and $h = 5$ and by EGARCH at $h = 10$. This illustrates the distinction between calibration and relative quantile-forecast accuracy: a model can produce a violation rate close to the nominal level without achieving the lowest pinball loss, while a model with a relatively low pinball loss may still exhibit higher than expected violations.
 
-The observed differences in pinball loss are descriptive and do not establish whether the competing models differ significantly in predictive performance. In particular, some loss differences are very small, such as the difference between GJR-GARCH and EGARCH at $h = 5$. The following section therefore applies the Nemenyi and Model Confidence Set procedures to determine whether the apparent performance differences are statistically distinguishable.
+The observed differences in pinball loss are descriptive and do not establish whether the competing models differ significantly in predictive performance. In particular, some loss differences are very small, such as the difference between GJR-GARCH and EGARCH at $h = 5$. The following section therefore applies the Friedman-Nemenyi and Model Confidence Set procedures to determine whether the apparent performance differences are statistically distinguishable.
 
 ## Friedman-Nemenyi and MCS results
 

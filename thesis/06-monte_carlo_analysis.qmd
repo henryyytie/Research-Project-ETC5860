@@ -1,0 +1,389 @@
+# Monte Carlo Analysis {#sec-monte-carlo-analysis}
+
+## Monte Carlo procedure 
+
+@sec-baseline-experiment-design-and-results and @sec-stress-test-analysis examined the behaviour of the Friedman–Nemenyi and MCS procedures under the baseline configuration, deliberate oracle perturbations and changes in evaluation conditions. However, the conclusions from these experiments are based on individual simulated return paths and may therefore be influenced by sampling variation. To examine whether the observed behaviour persists across repeated samples, this chapter conducts a Monte Carlo analysis under the baseline experimental configuration. The analysis focuses on the frequency of oracle retention, singleton-oracle identification and the number of models retained by each procedure.
+
+### Repeated-simulation framework
+
+For each Monte Carlo replication, a new return series is generated from the same baseline oracle GJR-GARCH(1,1) data-generating process. The oracle parameters, competing forecasting models, rolling estimation procedure, forecast horizons, VaR probability level and statistical comparison settings are held fixed at the baseline values defined in @sec-oracle-dgp, @sec-competing-models, @sec-rolling-forecasting, @sec-forecast-evaluation and @sec-statistical-comparison. Only the simulated return path changes from one replication to the next.
+
+The Monte Carlo analysis uses $R=100$ replications. A base seed of $s_0=1234$ is used, with the seed for replication $r$ defined as $s_r=s_0+r,\qquad r=1,\ldots,100.$
+
+For replication $r$, the procedure can be summarised as follows:
+
+1.  Generate a new return path from the baseline oracle GJR-GARCH process.
+2.  Produce VaR forecasts from the oracle and competing forecasting models.
+3.  Calculate pinball losses using the common evaluation sample.
+4.  Apply the Friedman test and, where appropriate, the Nemenyi post-hoc procedure.
+5.  Apply the Model Confidence Set procedure to the same loss matrix.
+6.  Record the models identified or retained by each procedure.
+
+### Recorded outcomes
+
+For each replication, the statistical conclusions are recorded to evaluate how consistently the two procedures identify or retain competing forecasts. The recorded outcomes include model-specific retention, oracle inclusion, singleton-oracle identification and the number of models retained. These outcomes allow the analysis to distinguish between a procedure's ability to produce a narrow comparison set and its ability to preserve the known oracle across repeated samples.
+
+### Monte Carlo performance measures
+
+The recorded outcomes are aggregated across the Monte Carlo replications to obtain empirical measures of each procedure's finite-sample behaviour.
+
+Let $R$ denote the total number of Monte Carlo replications. The first measure summarises how frequently each competing forecasting model remains statistically competitive across repeated simulated samples.
+
+For model $i$ and procedure $P$, define the model-retention indicator for replication $r$ as
+
+$$
+J_{i,r}^{(P)}
+=
+\mathbf{1}
+\left(
+\text{model } i \text{ is retained by procedure } P
+\text{ in replication } r
+\right).
+$$
+
+The corresponding model-specific retention rate is
+
+$$
+\widehat{\pi}_{i,\mathrm{retain}}^{(P)}
+=
+\frac{1}{R}
+\sum_{r=1}^{R}
+J_{i,r}^{(P)}.
+$$
+
+For MCS, a model is treated as retained when it belongs to the final superior model set. For Friedman-Nemenyi, a model is retained when it belongs to the Nemenyi comparison set. When the Friedman test does not reject equal ranking performance, the Nemenyi post-hoc procedure is not applied and all competing models are treated as statistically indistinguishable and therefore retained for the procedure-level comparison.
+
+These model-specific retention rates show how frequently each forecasting model remains statistically competitive and allow the behaviour of the oracle and alternative models to be compared across repeated samples.
+
+The oracle inclusion rate is then defined as the model-specific retention rate for the oracle model. Let
+
+$$
+I_r^{(P)}
+=
+\mathbf{1}
+\left(
+\text{oracle is retained by procedure } P
+\text{ in replication } r
+\right).
+$$
+
+The oracle inclusion rate is
+
+$$
+\widehat{\pi}_{\mathrm{include}}^{(P)}
+=
+\frac{1}{R}
+\sum_{r=1}^{R}
+I_r^{(P)}.
+$$
+
+A value close to one indicates that the procedure consistently retains the known oracle across repeated simulated samples. This measure does not require the oracle to be identified uniquely, since other forecasting models may remain statistically competitive in the same replication.
+
+A stricter measure therefore considers whether the oracle is identified as the only statistically competitive model. Because Friedman-Nemenyi and MCS produce different forms of statistical output, singleton-oracle identification is defined separately for the two procedures. For MCS, singleton-oracle identification occurs when the final superior model set contains only the oracle. For Friedman-Nemenyi, it occurs when the Friedman test rejects, the oracle is the best-ranked model, and no other model is contained in the Nemenyi comparison set.
+
+Define
+
+$$
+S_r^{(P)}
+=
+\mathbf{1}
+\left(
+\text{oracle is uniquely identified by procedure } P
+\text{ in replication } r
+\right).
+$$
+
+The corresponding singleton-oracle rate is
+
+$$
+\widehat{\pi}_{\mathrm{oracle-only}}^{(P)}
+=
+\frac{1}{R}
+\sum_{r=1}^{R}
+S_r^{(P)}.
+$$
+
+Together, the model-specific retention rate, oracle inclusion rate and singleton-oracle rate provide complementary information about the behaviour of the two procedures. The first describes how frequently each candidate model remains statistically competitive, the second focuses specifically on whether the known oracle is preserved, and the third measures how often the procedure uniquely identifies the oracle.
+
+## Monte Carlo results
+
+This section presents the results from 100 Monte Carlo replications under the baseline experimental configuration. The analysis first examines how frequently each forecasting model is retained by the Friedman–Nemenyi and MCS procedures. It then considers oracle inclusion, singleton-oracle identification and the average number of models retained, providing a more direct assessment of the trade-off between model separation and oracle retention.
+
+### Model-specific retention across replications
+
+```{r}
+#| label: tbl-monte-carlo-model-inclusion
+#| tbl-cap: "Model-specific inclusion rates across 100 Monte Carlo replications at h = 1"
+#| echo: false
+#| warning: false
+#| message: false
+
+# =========================================================
+# Monte Carlo results
+# =========================================================
+
+monte_carlo_oracle_inclusion_results <- readRDS(
+  file.path(
+    "research_refactor",
+    "data",
+    "monte_carlo_oracle_inclusion_results.rds"
+  )
+)
+
+mc_model_inclusion <-
+  monte_carlo_oracle_inclusion_results$inclusion_rates_by_model |>
+  dplyr::mutate(
+    Model = dplyr::recode(
+      Model,
+      "Oracle_GJRGARCH" = "Oracle",
+      "gjrGARCH" = "Estimated GJR-GARCH",
+      "eGARCH" = "EGARCH",
+      "sGARCH" = "GARCH",
+      "HS" = "Historical Simulation"
+    ),
+
+    # Bold Oracle for presentation
+    Model = dplyr::if_else(
+      Model == "Oracle",
+      "**Oracle**",
+      Model
+    )
+  ) |>
+  dplyr::select(
+    Model,
+    MCS_Inclusion_Rate,
+    Nemenyi_Not_Different_Rate
+  )
+
+mc_model_inclusion |>
+  gt::gt() |>
+
+  gt::cols_label(
+    Model = "Model",
+    MCS_Inclusion_Rate = "MCS inclusion rate",
+    Nemenyi_Not_Different_Rate = "Friedman–Nemenyi retention rate"
+  ) |>
+
+  # Render Oracle in bold
+  gt::fmt_markdown(
+    columns = Model
+  ) |>
+
+  # Values are already percentages
+  gt::fmt_number(
+    columns = c(
+      MCS_Inclusion_Rate,
+      Nemenyi_Not_Different_Rate
+    ),
+    decimals = 1,
+    pattern = "{x}%"
+  ) |>
+
+  # Manual column widths
+  gt::cols_width(
+    Model ~ gt::pct(40),
+    MCS_Inclusion_Rate ~ gt::pct(30),
+    Nemenyi_Not_Different_Rate ~ gt::pct(30)
+  ) |>
+
+  gt::cols_align(
+    align = "left",
+    columns = Model
+  ) |>
+
+  gt::cols_align(
+    align = "center",
+    columns = c(
+      MCS_Inclusion_Rate,
+      Nemenyi_Not_Different_Rate
+    )
+  ) |>
+
+  gt::tab_options(
+    table.font.size = gt::px(9),
+    data_row.padding = gt::px(4),
+    column_labels.padding = gt::px(4),
+    table.width = gt::pct(100)
+  )
+```
+
+The model-specific results show a substantial difference in the degree of retention produced by the two procedures. MCS retains all competing models relatively frequently. The oracle is retained in every replication, while EGARCH, GARCH and estimated GJR-GARCH are retained in approximately 88-90% of replications. Even Historical Simulation, which has the lowest MCS inclusion rate, remains in the superior model set in 79% of replications. This indicates that the large average MCS set size is not driven by only a few unusual simulations; broad model retention is a recurring feature of the procedure under the baseline Monte Carlo setting.
+
+Friedman-Nemenyi produces considerably greater variation across models. Historical Simulation is retained in only 20% of replications, while EGARCH and GARCH are retained in 36% and 45%, respectively. The oracle is retained in 55% of replications. Interestingly, estimated GJR-GARCH has the highest Friedman-Nemenyi retention rate at 72%, exceeding that of the oracle itself.
+
+The relatively high retention rate of estimated GJR-GARCH is notable because it uses the same volatility specification as the oracle but must estimate its parameters from the rolling sample. This does not imply that the estimated model is superior to the oracle in expected forecast performance. Rather, it shows that across finite simulated samples the rank-based procedure frequently finds the estimated GJR-GARCH statistically indistinguishable from the best-ranked forecast, while the oracle itself is excluded more often.
+
+### Oracle inclusion and singleton identification
+
+The model-specific retention rates show that Friedman–Nemenyi and MCS differ substantially in how frequently they retain competing forecasts. However, these rates alone do not establish whether the procedures reliably preserve the known oracle. The following analysis therefore focuses on oracle inclusion, singleton-oracle identification and the average number of the retained model sets.
+
+```{r}
+#| label: tbl-monte-carlo-oracle
+#| tbl-cap: "Oracle retention and singleton identification across 100 Monte Carlo replications at h = 1"
+#| echo: false
+#| warning: false
+#| message: false
+
+mc_h1 <-
+  monte_carlo_oracle_inclusion_results$test_inclusion |>
+  dplyr::filter(Horizon == "H1")
+
+# ---------------------------------------------------------
+# Summarise each Monte Carlo replication
+# ---------------------------------------------------------
+mc_replication_summary <-
+  mc_h1 |>
+  dplyr::group_by(Replication) |>
+  dplyr::summarise(
+
+    # Friedman--Nemenyi
+    Nemenyi_Applied =
+      dplyr::first(Nemenyi_Applied),
+
+    Nemenyi_N_Retained =
+      sum(Nemenyi_Retained %in% TRUE),
+
+    Nemenyi_Oracle_Retained =
+      any(
+        Model == "Oracle_GJRGARCH" &
+          Nemenyi_Retained %in% TRUE
+      ),
+
+    Nemenyi_Oracle_Best =
+      any(
+        Model == "Oracle_GJRGARCH" &
+          Nemenyi_Best %in% TRUE
+      ),
+
+    # MCS
+    MCS_N_Retained =
+      sum(MCS_Included %in% TRUE),
+
+    MCS_Oracle_Retained =
+      any(
+        Model == "Oracle_GJRGARCH" &
+          MCS_Included %in% TRUE
+      ),
+
+    .groups = "drop"
+  ) |>
+
+  # ---------------------------------------------------------
+  # Define singleton-oracle identification
+  # ---------------------------------------------------------
+  dplyr::mutate(
+
+    # Nemenyi: Oracle must be best-ranked, retained,
+    # and the only model in the comparison set.
+    # Nemenyi must also actually have been applied.
+    Nemenyi_Singleton_Oracle =
+      Nemenyi_Applied &
+      Nemenyi_Oracle_Best &
+      Nemenyi_Oracle_Retained &
+      Nemenyi_N_Retained == 1,
+
+    # MCS: final superior model set contains only Oracle
+    MCS_Singleton_Oracle =
+      MCS_Oracle_Retained &
+      MCS_N_Retained == 1
+  )
+
+# ---------------------------------------------------------
+# Construct procedure-level Monte Carlo summary
+# ---------------------------------------------------------
+monte_carlo_oracle_summary <- tibble::tibble(
+
+  Procedure = c(
+    "Friedman–Nemenyi",
+    "Model Confidence Set"
+  ),
+
+  Oracle_Inclusion_Rate = c(
+    mean(
+      mc_replication_summary$Nemenyi_Oracle_Retained
+    ),
+    mean(
+      mc_replication_summary$MCS_Oracle_Retained
+    )
+  ),
+
+  Singleton_Oracle_Rate = c(
+    mean(
+      mc_replication_summary$Nemenyi_Singleton_Oracle
+    ),
+    mean(
+      mc_replication_summary$MCS_Singleton_Oracle
+    )
+  ),
+
+  Mean_N_Retained = c(
+    mean(
+      mc_replication_summary$Nemenyi_N_Retained
+    ),
+    mean(
+      mc_replication_summary$MCS_N_Retained
+    )
+  )
+)
+
+# ---------------------------------------------------------
+# Display thesis table
+# ---------------------------------------------------------
+monte_carlo_oracle_summary |>
+  gt::gt() |>
+  gt::cols_label(
+    Procedure = "Procedure",
+    Oracle_Inclusion_Rate = "Oracle inclusion rate",
+    Singleton_Oracle_Rate = "Singleton-oracle rate",
+    Mean_N_Retained = "Mean no. retained"
+  ) |>
+  gt::fmt_percent(
+    columns = c(
+      Oracle_Inclusion_Rate,
+      Singleton_Oracle_Rate
+    ),
+    decimals = 1
+  ) |>
+  gt::fmt_number(
+    columns = Mean_N_Retained,
+    decimals = 2
+  ) |>
+  gt::cols_width(
+    Procedure ~ gt::pct(28),
+    Oracle_Inclusion_Rate ~ gt::pct(24),
+    Singleton_Oracle_Rate ~ gt::pct(26),
+    Mean_N_Retained ~ gt::pct(22)
+  ) |>
+  gt::cols_align(
+    align = "center",
+    columns = -Procedure
+  ) |>
+  gt::cols_align(
+    align = "left",
+    columns = Procedure
+  ) |>
+  gt::tab_options(
+    table.font.size = gt::px(9),
+    data_row.padding = gt::px(4),
+    column_labels.padding = gt::px(4),
+    table.width = gt::pct(100)
+  )
+```
+
+The Friedman test rejects the null hypothesis of equal ranking performance in 98 of the 100 Monte Carlo replications. In the remaining two replications, the null hypothesis is not rejected and the Nemenyi post-hoc procedure is therefore not applied. Consistent with the methodology defined in @sec-forecast-evaluation, all candidate models are treated as statistically indistinguishable in these two replications. Consequently, the oracle is counted as retained, but these cases cannot contribute to singleton-oracle identification.
+
+The procedure-level results reveal a clear trade-off between model selectivity and oracle retention. Friedman-Nemenyi retains an average of only 2.28 models under each simulation, compared with 4.46 under MCS, confirming the substantially stronger model separation observed in the model-specific retention rates. However, this greater selectivity is accompanied by much less stable oracle retention. The oracle remains in the Friedman-Nemenyi comparison set in only 55% of replications, whereas MCS retains the oracle in all 100 replications.
+
+The singleton-oracle results illustrate the other side of this trade-off. Friedman--Nemenyi uniquely identifies the oracle in 16% of replications, whereas MCS never produces a singleton oracle set. Friedman--Nemenyi therefore occasionally achieves the strongest possible identification outcome, but this occurs alongside oracle exclusion in 45% of replications. MCS exhibits the opposite behaviour: it never isolates the oracle, but its broader superior sets prevent the oracle from being excluded in any replication.
+
+Because the oracle corresponds to the known data-generating specification, its exclusion in 45% of Friedman-Nemenyi replications represents an important finite-sample reliability concern. Together with the model-specific results, this shows that strong rank-based separation can vary considerably across simulated samples and does not necessarily remain aligned with the known benchmark.
+
+The repeated-sampling results also qualify the conclusion obtained from the single baseline simulation. In the baseline path, Friedman-Nemenyi isolates the oracle while MCS retains two models, which could suggest stronger discrimination by the rank-based procedure. Across 100 independently simulated paths, however, this behaviour is not consistently reproduced. The Monte Carlo results therefore demonstrate why conclusions based on a single simulated path can overstate the apparent stability of model separation.
+
+Overall, Friedman-Nemenyi is substantially more selective but less stable in oracle retention, whereas MCS is more conservative but consistently preserves the known oracle. The Monte Carlo results therefore reinforce the distinction between producing a narrow competitive set and reliably retaining the true data-generating benchmark.
+
+## Chapter summary
+
+The Monte Carlo analysis examined the behaviour of Friedman–Nemenyi and MCS across 100 independently simulated return paths. The results reveal a substantial difference between model selectivity and oracle retention. Friedman–Nemenyi retains an average of 2.28 models and uniquely identifies the oracle in 16% of replications, but excludes the oracle in 45% of cases. In contrast, MCS retains an average of 4.46 models and never uniquely identifies the oracle, although it preserves the oracle in every replication.
+
+These findings demonstrate that stronger model separation does not necessarily imply more reliable oracle identification. They also show that the apparent success of Friedman–Nemenyi in the single baseline experiment is not consistently reproduced across repeated samples. The following chapter brings together the findings from the baseline experiment, perturbation and stress tests, and Monte Carlo analysis to assess the overall reliability of the two statistical comparison procedures.

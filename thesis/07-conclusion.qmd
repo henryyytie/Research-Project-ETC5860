@@ -1,0 +1,53 @@
+# Conclusion {#sec-conclusion}
+
+This thesis examined how reliably the Friedman-Nemenyi and Model Confidence Set (MCS) procedures distinguish between competing Value-at-Risk forecasts under different forecast-evaluation conditions. Rather than focusing on the development of a new VaR forecasting model, the analysis evaluated the statistical procedures used to compare competing forecasts when the underlying data-generating process is known.
+
+A controlled simulation framework based on an oracle GJR-GARCH process was used to provide a known benchmark for evaluating the conclusions of both procedures. The experiments examined forecast perturbations, evaluation-sample size, rolling estimation-window length and changes in signal-to-noise ratio (SNR). A Monte Carlo analysis was subsequently conducted to assess the procedures across repeated simulated samples.
+
+## Summary of findings
+
+The results show that Friedman–Nemenyi and MCS respond differently to changes in forecast accuracy and evaluation conditions. In the baseline experiment, Friedman–Nemenyi produces a more selective comparison, while MCS retains a broader set of statistically competitive models. The perturbation experiments show that small positive changes to the oracle forecast can affect the conclusions of the rank-based procedure where the known oracle is excluded. The evaluation-sample-size stress test shows that Friedman–Nemenyi becomes more selective as the evaluation sample increases, eventually retaining only the oracle, while MCS retains all five models except when the baseline sample size $T=800$. The rolling-window stress test reveals that Friedman–Nemenyi excludes the oracle at the shortest estimation window ($W=50$), whereas MCS retains it across all window lengths. Under signal-to-noise ratio (SNR) setting, Friedman–Nemenyi consistently identifies the oracle as the sole member of its comparison set, while MCS retains the oracle but varies in the size and composition of its superior model set. Finally, the Monte Carlo analysis demonstrates that the stronger selectivity of Friedman–Nemenyi does not consistently translate into reliable oracle retention across repeated samples.
+
+## Overall comparison of Friedman–Nemenyi and MCS
+
+Across the baseline, perturbation, stress-test and Monte Carlo experiments, a consistent distinction emerges between the two statistical comparison procedures. Friedman–Nemenyi generally produces narrower comparison sets and stronger separation between competing VaR forecasts, whereas MCS tends to retain a broader set of statistically competitive models. However, the controlled oracle framework demonstrates that greater selectivity does not necessarily correspond to more reliable identification of the known data-generating benchmark across all forecast-evaluation setting.
+
+The difference reflects how the procedures evaluate forecast performance. Friedman–Nemenyi compares models using their relative ranks across evaluation observations, while MCS considers the magnitude and sampling variability of forecast-loss differentials. Consequently, relatively small changes in loss ordering can influence the Friedman–Nemenyi conclusions even when differences in mean pinball loss remain small. MCS may instead retain several models when the observed loss differentials do not provide sufficient evidence for further elimination.
+
+The distinction is particularly evident when considering oracle retention. The perturbation and short rolling-window experiments show that Friedman–Nemenyi can produce a highly selective comparison set while excluding the known oracle. The Monte Carlo results reinforce this concern by showing that oracle exclusion is not confined to isolated stress-test settings. MCS demonstrates more consistent oracle retention across the experiments, although this comes at the cost of retaining more competing models and producing less decisive separation. Under the signal-to-noise ratio (SNR) stress test, both procedures consistently retain the oracle, but only Friedman–Nemenyi maintains an unchanged comparison set across all volatility settings.
+
+These findings do not establish that one procedure is universally preferable. Friedman–Nemenyi may be useful when the objective is to identify differences in relative forecast rankings, while MCS provides an alternative when inference is based on forecast-loss differentials and the aim is to retain models that cannot be statistically eliminated. The appropriate interpretation therefore depends on the objective of the comparison. In particular, a smaller retained set should not automatically be treated as stronger evidence of reliable model identification, especially when the true data-generating process is unknown.
+
+## Research contribution
+
+The main contribution of this thesis is the use of a controlled oracle-based framework to evaluate the reliability of statistical VaR forecast comparison procedures. By providing a known data-generating benchmark, the analysis allows the conclusions of Friedman–Nemenyi and MCS to be assessed against a reference that is generally unavailable in empirical applications.
+
+The study combines controlled forecast perturbations, changes in evaluation conditions and repeated Monte Carlo simulation to examine how statistical model-comparison conclusions respond to different sources of uncertainty. This approach distinguishes the ability of a procedure to separate competing models from its ability to retain the known oracle.
+
+The findings highlight the importance of interpreting model-comparison results in relation to the statistical method and its underlying performance criterion. In practical VaR applications, where the true data-generating process is generally unknown, a highly selective result under Friedman-Nemenyi should not always be interpreted as definitive evidence that the retained model is the most reliable forecast.
+
+## Limitations
+
+Several limitations should be considered when interpreting the results. First, the simulation framework is based on a single GJR-GARCH(1,1) oracle calibrated using S&P 500 returns. Although this provides a realistic volatility process with persistence, asymmetry and heavy-tailed innovations, the conclusions may differ under alternative data-generating processes.
+
+Second, the stress tests vary selected features of the forecast-evaluation environment one at a time. Interactions between factors, such as simultaneously changing the evaluation-sample size, estimation-window length and signal-to-noise ratio (SNR) are therefore not examined.
+
+Third, the Friedman-Nemenyi procedure treats forecast dates as repeated comparison blocks. Forecast losses are time ordered and may exhibit serial dependence, whereas the classical rank-based procedure does not explicitly model dependence between these blocks. This should be considered when interpreting the Friedman-Nemenyi results.
+
+Fourth, the Monte Carlo analysis is conducted under the baseline experimental configuration and uses 100 replications. The repeated-sampling results provide evidence on the stability of the procedures under the chosen design but do not establish their behaviour under every stress-test configuration. With a relatively limited number of replications, the estimated retention and identification frequencies are also subject to Monte Carlo sampling uncertainty. A larger simulation study would provide more precise estimates of these probabilities.
+
+Finally, the analysis focuses on the 5% lower-tail VaR quantile and the specific set of competing forecasting models considered in this thesis. Different tail probabilities, forecasting methods or loss functions may produce different comparative behaviour.
+
+## Future research
+
+Future research could extend the simulation framework to additional oracle processes, including alternative asymmetric volatility models, stochastic volatility specifications and models with structural changes or regime switching. This would help determine whether the differences observed between Friedman-Nemenyi and MCS persist across a broader range of data-generating environments.
+
+The analysis could also consider additional VaR probability levels and other tail-risk measures such as Expected Shortfall. A wider range of forecasting models, including semiparametric and machine-learning approaches, could be introduced to examine how the procedures behave as the candidate-model set becomes larger and more heterogeneous.
+
+Further Monte Carlo analysis could evaluate the procedures jointly across the stress-test dimensions considered in this thesis and use a larger number of replications to obtain more precise estimates of oracle-retention and singleton-identification frequencies. Alternative rank-based procedures that account explicitly for serial dependence could also be investigated.
+
+More broadly, future work could examine whether combining information from rank-based and loss-differential-based procedures provides a more balanced approach to forecast comparison, particularly in settings where strong model separation must be weighed against the risk of excluding a genuinely competitive forecast.
+
+## Concluding remarks
+
+Overall, this thesis demonstrates that the reliability of VaR forecast comparison cannot be assessed solely by how strongly a statistical procedure separates competing models. The controlled simulation results show that Friedman–Nemenyi often produces more selective conclusions, but these conclusions do not always preserve the known oracle. MCS generally retains a broader set of models while demonstrating more consistent oracle retention within the experiments considered. The central implication is that model separation and reliable oracle identification are distinct objectives, and both should be considered when interpreting statistical comparisons of VaR forecasts.

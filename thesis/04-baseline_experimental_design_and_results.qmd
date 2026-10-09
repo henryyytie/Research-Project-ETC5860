@@ -1,0 +1,565 @@
+# Baseline Experimental Design and Results {#sec-baseline-experiment-design-and-results}
+
+## Overview of the experimental framework
+
+To address the limitation identified in the previous chapter where the true data-generating process is unknown in the S&P 500 example, the main analysis uses a controlled simulation framework in which returns are generated from a known oracle model. This makes it possible to evaluate the behaviour of the Nemenyi and Model Confidence Set (MCS) procedures against a setting where the underlying forecasting model is known.
+
+The experiment begins by simulating return series from a fixed GJR-GARCH(1,1) data-generating process. This model is treated as the oracle because its specification and parameters are known when the simulated data are generated. A set of competing VaR forecasting models is then applied to each simulated return series, including standard GARCH, EGARCH, GJR-GARCH and historical simulation. The oracle GJR-GARCH specification is also included as a benchmark so that the ability of the statistical procedures to identify the correctly specified model can be examined.
+
+For each forecasting model, VaR forecasts are generated using a rolling estimation procedure and evaluated using pinball loss at the selected lower-tail quantile (5%). The resulting loss sequences provide the input to the Friedman-Nemenyi and MCS procedures. The main outcomes of interest are whether each procedure successfully distinguishes inferior forecasting models and whether the oracle model is identified or retained among the statistically competitive models. The following sections describe each component of this experimental framework in detail.
+
+## Oracle data-generating process {#sec-oracle-dgp}
+
+### Baseline oracle specification
+
+The simulated return series are generated from a GJR-GARCH(1,1) process, which serves as the oracle data-generating process (DGP) within the simulation framework. The model is treated as an oracle because its specification and parameter values are known and fixed when the simulated returns are generated. This provides a controlled benchmark against which the ability of the Nemenyi and MCS procedures to distinguish competing VaR forecasting models can be assessed.
+
+```{r}
+#| label: tbl-oracle-parameters
+#| tbl-cap: "Baseline oracle GJR-GARCH(1,1) parameter specification"
+#| echo: false
+#| warning: false
+#| message: false
+
+sim_data <- readRDS("research_refactor/data/simulated_data.rds")
+oracle_params <- sim_data$oracle_params
+
+oracle_parameter_table <- tibble::tibble(
+  Parameter = c(
+    "$\\mu$",
+    "$\\omega$",
+    "$\\alpha$",
+    "$\\beta$",
+    "$\\gamma$",
+    "$\\nu$"
+  ),
+  Estimate = c(
+    sprintf("%.6f", oracle_params["mu"]),
+    sprintf("%.3e", oracle_params["omega"]),
+    sprintf("%.3e", oracle_params["alpha1"]),
+    sprintf("%.6f", oracle_params["beta1"]),
+    sprintf("%.6f", oracle_params["gamma1"]),
+    sprintf("%.4f", oracle_params["shape"])
+  ),
+  Interpretation = c(
+    "Conditional mean of returns",
+    "Baseline component of conditional variance",
+    "Immediate response of volatility to recent squared shocks",
+    "Persistence of past conditional volatility",
+    "Additional effect of negative shocks on conditional variance",
+    "Degrees of freedom of the standardised Student-t innovations"
+  )
+)
+
+oracle_parameter_table |>
+  gt::gt() |>
+  gt::fmt_markdown(columns = Parameter) |>
+  gt::tab_options(
+    table.font.size = gt::px(9),
+    data_row.padding = gt::px(3),
+    column_labels.padding = gt::px(4)
+  )
+```
+
+@tbl-oracle-parameters reports the parameter values used in the baseline oracle GJR-GARCH(1,1) process. These parameters are estimated once from the S&P 500 return series and are then held fixed when generating the simulated returns. They therefore represent the known data-generating parameters within the controlled simulation rather than an assumption that the fitted GJR-GARCH model is the true model for the S&P 500.
+
+The estimated value of $\beta$ indicates substantial persistence in conditional volatility, while the positive value of $\gamma$ implies that negative shocks have a larger effect on future volatility than positive shocks of the same magnitude. The Student-$t$ shape parameter $\nu$ is approximately 4.75, producing a relatively heavy-tailed innovation distribution. Together, these features allow the oracle process to reproduce volatility persistence, asymmetric shock responses and heavy-tailed return behaviour within a controlled setting.
+
+### Simulation of return paths
+
+After specifying the oracle GJR-GARCH(1,1) process, simulation is performed using the GJR-GARCH specification described above, so that the conditional mean, volatility dynamics, asymmetric response and Student-$t$ innovation distribution are known by construction.
+
+A burn-in period is used before retaining the simulated observations to reduce the influence of the initial values used to start the GJR-GARCH recursion, allowing the simulated volatility process to evolve before the observations used in the forecasting experiment are collected. Under the baseline setting, 100 burn-in observations are generated before retaining a simulated return series of 1,000 observations.
+
+For reproducibility, a fixed random seed (seed = 123) is used when generating the baseline simulated path. Both the simulated returns and the corresponding oracle conditional-volatility sequence are retained for subsequent analysis. The simulated returns represent the observable data supplied to the competing VaR forecasting models, while the known oracle specification provides the benchmark against which forecast performance can subsequently be assessed.
+
+Having established the oracle data-generating process and simulated return series, the next step is to introduce the competing VaR forecasting models used to evaluate the statistical comparison procedures.
+
+## Competing VaR forecasting models {#sec-competing-models}
+
+The simulated returns are evaluated using a set of competing VaR forecasting models. The baseline model set includes the oracle GJR-GARCH model, an estimated standard GARCH model, an estimated EGARCH model, an estimated GJR-GARCH model, and historical simulation. Including models with different volatility structures and estimation approaches creates a forecasting environment in which the statistical comparison procedures must distinguish between models with different sources of specification and estimation error.
+
+```{r}
+#| label: tbl-competing-models
+#| tbl-cap: "Competing VaR forecasting models used in the simulation framework"
+#| echo: false
+#| warning: false
+#| message: false
+
+competing_models_table <- tibble::tibble(
+  Model = c(
+    "Oracle GJR-GARCH",
+    "Estimated GJR-GARCH",
+    "EGARCH",
+    "GARCH",
+    "Historical Simulation"
+  ),
+  Specification = c(
+    "GJR-GARCH(1,1)",
+    "GJR-GARCH(1,1)",
+    "EGARCH(1,1)",
+    "GARCH(1,1)",
+    "Empirical quantile"
+  ),
+  Parameters = c(
+    "Fixed at oracle values",
+    "Re-estimated",
+    "Re-estimated",
+    "Re-estimated",
+    "Non-parametric"
+  ),
+  Role = c(
+    "Known oracle benchmark",
+    "Correct model family with estimation uncertainty",
+    "Alternative asymmetric volatility model",
+    "Symmetric volatility model",
+    "Non-parametric benchmark"
+  )
+)
+
+competing_models_table |>
+  gt::gt() |>
+  gt::cols_label(
+    Model = "Model",
+    Specification = "Specification",
+    Parameters = "Parameter treatment",
+    Role = "Role in experiment"
+  ) |>
+  gt::tab_options(
+    table.font.size = gt::px(9),
+    data_row.padding = gt::px(3),
+    column_labels.padding = gt::px(4)
+  )
+```
+
+@tbl-competing-models summarises the model set and the role of each forecasting approach in the experiment.
+
+The **oracle GJR-GARCH** model uses the same GJR-GARCH(1,1) specification and fixed parameter values that generate the simulated returns. Because these parameters are known by construction, the oracle does not require parameter estimation when producing forecasts and hence provides the benchmark against which the remaining forecasting models are evaluated.
+
+The **estimated GJR-GARCH model** uses the same volatility specification as the oracle but does not have access to the true data-generating parameters. Instead, its parameters are re-estimated from the observations contained in each estimation window. Differences between the oracle and estimated GJR-GARCH forecasts therefore arise from parameter-estimation uncertainty rather than volatility-model misspecification.
+
+The **standard GARCH(1,1)** and **EGARCH(1,1)** models are also re-estimated from each available estimation window. Standard GARCH provides a symmetric volatility specification, whereas EGARCH allows asymmetric responses to positive and negative shocks. These models therefore represent alternative volatility structures that may approximate the simulated return process with different levels of accuracy. Historical simulation instead provides a non-parametric benchmark based directly on the empirical distribution of returns in the estimation window.
+
+For the GARCH-type models, VaR forecasts are generated for horizons $h=1,\ldots,10$, where $h$ denotes the number of periods ahead from the current forecast origin. The VaR construction follows the conditional-mean and conditional-volatility formulation described in @sec-garch-models, using the $\tau$-quantile of the standardised Student-$t$ innovation distribution.
+
+Historical simulation follows the empirical-quantile approach described in @sec-historical-simulation. At each forecast origin, the empirical lower-tail quantile is calculated from the current estimation window. Because historical simulation does not explicitly model the future evolution of conditional volatility, the same empirical quantile is used across the required forecast horizons at that forecast origin.
+
+These forecasting approaches generate different sources of forecast error and provide a controlled basis for examining whether Nemenyi and MCS can reliably distinguish superior from inferior VaR forecasts.
+
+## Rolling estimation and VaR forecasting procedure {#sec-rolling-forecasting}
+
+### Rolling estimation window
+
+The competing VaR models are evaluated using a rolling forecasting framework. Let $W$ denote the length of the estimation window. At forecast origin $t$, each estimated model is fitted using the most recent $W$ simulated returns, $R_{t-W+1},\ldots,R_t$. In the baseline configuration, the rolling estimation window is set to $W=200$ observations.
+
+When the forecasting origin advances by one period, the oldest observation is removed and the newest observation is added, so that the estimation-window length remains fixed throughout the experiment. This ensures that all estimated models are fitted using the same amount of historical information at each forecast origin.
+
+The estimated GARCH, EGARCH and GJR-GARCH models are re-estimated at each rolling window before forecasts are generated. In contrast, the oracle GJR-GARCH model uses the known fixed data-generating parameters and therefore does not require re-estimation. Historical simulation uses the same rolling sample but obtains its VaR forecast directly from the empirical lower-tail quantile of the observations contained in the window.
+
+### Common evaluation sample
+
+Forecast estimation can occasionally fail for some model-horizon combinations, particularly when an estimated GARCH-type model does not converge. This occurs mainly under the smaller rolling-window settings, where fewer observations are available for parameter estimation. To ensure that the statistical comparison procedures are applied to identical observations, only horizon-time combinations for which every competing model has a valid forecast loss are retained.
+
+The resulting common evaluation sample nevertheless retains the large majority of the intended forecast observations. Even under the smallest rolling-window settings, where convergence failures are most frequent, approximately 98% of the intended evaluation observations are retained. For example, with a rolling window of $W=50$, the estimated GJR-GARCH model produces between 780 and 789 valid forecasts across horizons from an intended evaluation sample of approximately 800 observations. The proportion retained increases for the larger rolling-window settings, indicating that the common-sample restriction removes only a relatively small fraction of observations.
+
+For each horizon $h$, the common sample therefore contains identical evaluation dates for all competing models. Mean pinball losses, violation rates, Nemenyi comparisons and MCS inference are all calculated from the common set of forecast observations to prevent differences in statistical conclusions from being driven simply by models being evaluated over different samples.
+
+Once the common evaluation sample has been established, forecast performance is assessed using the corresponding VaR violations and pinball-loss observations.
+
+## Forecast evaluation and loss construction {#sec-forecast-evaluation}
+
+Forecast performance is evaluated using empirical VaR violation rates and pinball loss at the lower-tail probability level $\tau=0.05$. Pinball loss provides the primary input for the statistical comparison procedures, while the violation rate is retained as a descriptive measure of VaR calibration. The resulting observations are organised into horizon-specific loss matrices, with rows representing evaluation times and columns representing the competing forecasting models. These loss matrices form the direct inputs to the Nemenyi and MCS procedures described in the following section.
+
+## Statistical comparison implementation {#sec-statistical-comparison}
+
+The Nemenyi and Model Confidence Set procedures are applied separately to the horizon-specific pinball loss matrices constructed in the previous section to compare their statistical conclusions.
+
+### Nemenyi implementation
+
+The Friedman-Nemenyi procedure described in @sec-multiple-comparison is applied separately to each horizon-specific pinball-loss matrix. For each forecast horizon, the Friedman omnibus test is implemented using `stats::friedman.test()` in R [@RCoreTeam] at a 5% significance level. When the Friedman null hypothesis of equal model performance is rejected, the Nemenyi post-hoc comparison is subsequently implemented using `tsutils::nemenyi()` [@tsutils] at a 95% confidence level. If the Friedman test does not reject, the Nemenyi post-hoc procedure is not applied.
+
+For each forecast horizon, the analysis records the Friedman test statistic and p-value, whether the Nemenyi procedure is applied, the average rank of each model, the best-ranked model, the Nemenyi critical difference, and the set of models that are not significantly different from the best-ranked model. When the Friedman test does not reject, all competing models are treated as statistically indistinguishable for the procedure-level comparison.
+
+An important consideration is that the evaluation observations are time ordered and may exhibit serial dependence. In the Friedman-Nemenyi implementation, forecast dates are treated as repeated comparison blocks, whereas the classical procedure does not explicitly account for serial dependence between these blocks. The resulting rank-based inference is therefore interpreted with this limitation in mind.
+ 
+### Model Confidence Set implementation {#sec-mcs-implementation}
+
+The Model Confidence Set procedure described in @sec-multiple-comparison is applied to the same horizon-specific pinball-loss matrices used for the Friedman-Nemenyi analysis. The procedure is implemented in R using `MCS::MCSprocedure()` from the `MCS` package [@MCSpackage]. The $T_{\max}$ statistic is used with a significance level of $\alpha=0.05$, and bootstrap inference is based on 5,000 replications. A fixed random seed of 123 is used to ensure reproducibility. For each forecast horizon, the analysis records the final superior model set, the models excluded during the procedure, and the number of models retained.
+
+### Summary of comparison outcomes
+
+Because Nemenyi and MCS produce different forms of statistical output, their conclusions are summarised using comparable model sets. For Nemenyi, the relevant set consists of the best-ranked model together with all models whose average ranks are not significantly different from it. For MCS, the relevant set is the final superior model set produced by the sequential elimination procedure.
+
+The main comparison therefore examines whether the oracle model is retained by each procedure, how many competing models remain statistically indistinguishable from the best-performing model, and whether the two procedures reach consistent conclusions for the same forecast-loss sample.
+
+## Baseline simulation results
+
+```{r}
+#| label: setup-baseline-results
+#| include: false
+
+pinball_summary_wide <- readRDS(
+  file.path(
+    "research_refactor",
+    "data",
+    "pinball_summary_wide.rds"
+  )
+)
+
+violation_summary_wide <- readRDS(
+  file.path(
+    "research_refactor",
+    "data",
+    "violation_summary_wide.rds"
+  )
+)
+
+test_results <- readRDS(
+   file.path(
+    "research_refactor",
+    "data",
+    "test_results.rds"
+  )
+)
+
+nemenyi_all_horizons <- test_results$nemenyi_all_horizons
+
+baseline_horizon <- "H1"
+```
+
+The preceding sections establish the baseline experimental framework, including the oracle data-generating process, competing VaR forecasting models, rolling estimation procedure and statistical comparison methods. This section presents the corresponding baseline results. Forecast performance is first examined using mean pinball loss, empirical violation rates and mean ranks. The analysis then considers the conclusions of the Friedman–Nemenyi and MCS procedures, focusing on their ability to identify or retain the known oracle model.
+
+### Forecast performance 
+
+@tbl-baseline-performance summarises the forecast performance of the competing models under the baseline simulation setting at the one-period-ahead forecast horizon $(h=1)$. Mean pinball loss measures overall quantile-forecast performance, the empirical violation rate provides a descriptive measure of VaR calibration, and mean rank summarises relative loss performance across evaluation observations. The corresponding results for longer forecast horizons ($h=2,\ldots,10$) are provided in the Appendix.
+
+```{r}
+#| label: tbl-baseline-performance
+#| tbl-cap: "Forecast performance under the baseline simulation setting at h = 1. Mean pinball loss values are multiplied by 100"
+#| echo: false
+#| warning: false
+#| message: false
+
+library(dplyr)
+library(tidyr)
+library(gt)
+
+# Select the baseline forecast horizon
+baseline_horizon <- "H1"
+
+# ---------------------------------------------------------
+# Mean pinball loss
+# ---------------------------------------------------------
+pinball_h1 <- pinball_summary_wide |>
+  filter(Horizon == baseline_horizon) |>
+  pivot_longer(
+    cols = -Horizon,
+    names_to = "Model",
+    values_to = "Mean_Pinball_Loss"
+  )
+
+# ---------------------------------------------------------
+# Empirical VaR violation rate
+# ---------------------------------------------------------
+violation_h1 <- violation_summary_wide |>
+  filter(Horizon == baseline_horizon) |>
+  pivot_longer(
+    cols = -Horizon,
+    names_to = "Model",
+    values_to = "Violation_Rate"
+  )
+
+# ---------------------------------------------------------
+# Mean rank from the Nemenyi/Friedman analysis
+# ---------------------------------------------------------
+rank_h1 <- nemenyi_all_horizons$Rank_Summary |>
+  filter(Horizon == baseline_horizon) |>
+  select(
+    Horizon,
+    Model,
+    Mean_Rank
+  )
+
+# ---------------------------------------------------------
+# Combine the three performance measures
+# ---------------------------------------------------------
+baseline_performance <- pinball_h1 |>
+  left_join(
+    violation_h1,
+    by = c("Horizon", "Model")
+  ) |>
+  left_join(
+    rank_h1,
+    by = c("Horizon", "Model")
+  ) |>
+  mutate(
+    Mean_Pinball_Loss = Mean_Pinball_Loss * 100,
+    Model = recode(
+      Model,
+      "Oracle_GJRGARCH" = "Oracle GJR-GARCH",
+      "gjrGARCH" = "Estimated GJR-GARCH",
+      "eGARCH" = "EGARCH",
+      "sGARCH" = "GARCH",
+      "HS" = "Historical Simulation"
+    ),
+    Model = factor(
+      Model,
+      levels = c(
+        "Oracle GJR-GARCH",
+        "Estimated GJR-GARCH",
+        "EGARCH",
+        "GARCH",
+        "Historical Simulation"
+      )
+    )
+  ) |>
+  arrange(Model) |>
+  select(
+    Model,
+    Mean_Pinball_Loss,
+    Violation_Rate,
+    Mean_Rank
+  )
+
+# ---------------------------------------------------------
+# Display thesis table
+# ---------------------------------------------------------
+baseline_performance |>
+  gt() |>
+  cols_label(
+    Model = "Model",
+    Mean_Pinball_Loss = "Mean pinball loss (×100)",
+    Violation_Rate = "Violation rate",
+    Mean_Rank = "Mean rank"
+  ) |>
+  fmt_number(
+    columns = Mean_Pinball_Loss,
+    decimals = 4
+  ) |>
+  fmt_percent(
+    columns = Violation_Rate,
+    decimals = 2
+  ) |>
+  fmt_number(
+    columns = Mean_Rank,
+    decimals = 3
+  ) |>
+  cols_align(
+    align = "center",
+    columns = -Model
+  ) |>
+  tab_options(
+    table.font.size = px(9),
+    data_row.padding = px(3),
+    column_labels.padding = px(4)
+  )
+```
+
+Under the baseline setting, the oracle GJR-GARCH model achieves the lowest mean pinball loss, approximately 0.001241, as well as the lowest average rank of 2.351. This is consistent with the controlled simulation design, since the oracle uses the true data-generating specification and known parameter values and is therefore not exposed to parameter-estimation uncertainty.
+
+The estimated GJR-GARCH model produces the second-lowest mean pinball loss, approximately 0.001259, which remains close to that of the oracle with its average rank of 2.935, whereas standard GARCH achieves a slightly worse mean pinball loss of approximately 0.001332 with a similar average rank of 2.961. EGARCH records a mean pinball loss of approximately 0.001291, which is lower than that of standard GARCH, despite having a worse average rank of 3.322. These differences illustrate an important distinction between the two performance summaries: mean pinball loss accounts for the magnitude of loss differences, whereas average rank reflects relative performance across individual evaluation observations.
+
+The violation rates provide a further perspective on forecast performance. The estimated GJR-GARCH model records a violation rate of approximately 6.00%, while the oracle records 6.38%, both exceeding the nominal 5% level in this simulated sample. Historical simulation produces the lowest violation rate of approximately 5.25%, which is closest to the nominal level among the five models. However, historical simulation also records the highest mean pinball loss of approximately 0.001401 and the worst average rank of 3.430. This demonstrates why violation rates alone are insufficient for comparing overall VaR forecast performance, as a violation rate close to the nominal level does not necessarily correspond to better performance under the pinball-loss criterion.
+
+### Nemenyi and MCS comparison
+
+The descriptive results indicate differences in forecast performance across the competing models, but these differences do not by themselves establish whether the models can be statistically distinguished. The Friedman–Nemenyi and MCS procedures are therefore applied to the same baseline loss sample. The following discussion focuses on the one-period-ahead forecast horizon ($h=1$), while the corresponding statistical comparison results for longer forecast horizons ($h=2,\ldots,10$) are provided in the Appendix.
+
+@tbl-baseline-comparison summarises the conclusions of the two procedures at the one-period-ahead forecast horizon $h=1$.
+
+```{r}
+#| label: tbl-baseline-comparison
+#| tbl-cap: "Nemenyi and MCS comparison under the baseline setting at h = 1"
+#| echo: false
+#| warning: false
+#| message: false
+
+baseline_horizon <- "H1"
+
+# =========================================================
+# Baseline statistical-test results
+# =========================================================
+
+test_results <- readRDS(
+  file.path(
+    "research_refactor",
+    "data",
+    "test_results.rds"
+  )
+)
+
+mcs_all_horizons <- test_results$mcs_all_horizons
+nemenyi_all_horizons <- test_results$nemenyi_all_horizons
+
+# ---------------------------------------------------------
+# Helper function to clean model names
+# ---------------------------------------------------------
+clean_model_names <- function(x) {
+  x |>
+    stringr::str_replace_all(
+      "Oracle_GJRGARCH",
+      "Oracle GJR-GARCH"
+    ) |>
+    stringr::str_replace_all(
+      "gjrGARCH",
+      "Estimated GJR-GARCH"
+    ) |>
+    stringr::str_replace_all(
+      "eGARCH",
+      "EGARCH"
+    ) |>
+    stringr::str_replace_all(
+      "sGARCH",
+      "GARCH"
+    ) |>
+    stringr::str_replace_all(
+      "HS",
+      "Historical Simulation"
+    )
+}
+
+# ---------------------------------------------------------
+# 1. Friedman-Nemenyi results for H1
+# ---------------------------------------------------------
+nemenyi_h1 <- nemenyi_all_horizons$Rank_Summary |>
+  dplyr::filter(Horizon == baseline_horizon)
+
+friedman_rejected <-
+  dplyr::first(nemenyi_h1$Friedman_Rejected)
+
+nemenyi_applied <-
+  dplyr::first(nemenyi_h1$Nemenyi_Applied)
+
+best_model <-
+  dplyr::first(nemenyi_h1$Best_Model)
+
+critical_difference <-
+  dplyr::first(nemenyi_h1$Critical_Difference)
+
+if (friedman_rejected && nemenyi_applied) {
+
+  nemenyi_set <- nemenyi_h1 |>
+    dplyr::filter(
+      Not_Significantly_Different_From_Best
+    ) |>
+    dplyr::pull(Model)
+
+} else {
+
+  nemenyi_set <- nemenyi_h1$Model
+}
+
+best_model_clean <-
+  clean_model_names(best_model)
+
+nemenyi_set_clean <-
+  clean_model_names(nemenyi_set) |>
+  paste(collapse = ", ")
+
+nemenyi_oracle_retained <-
+  "Oracle_GJRGARCH" %in% nemenyi_set
+
+
+# ---------------------------------------------------------
+# 2. MCS results for H1
+# ---------------------------------------------------------
+mcs_h1 <- mcs_all_horizons$Included_Summary |>
+  dplyr::filter(Horizon == baseline_horizon)
+
+mcs_set_clean <-
+  clean_model_names(mcs_h1$Included_Models)
+
+mcs_oracle_retained <-
+  stringr::str_detect(
+    mcs_h1$Included_Models,
+    "Oracle_GJRGARCH"
+  )
+
+
+# ---------------------------------------------------------
+# 3. Construct comparison table
+# ---------------------------------------------------------
+baseline_comparison <- tibble::tibble(
+  Procedure = c(
+    "Friedman-Nemenyi",
+    "Model Confidence Set"
+  ),
+
+  `Statistical result` = c(
+    ifelse(
+      friedman_rejected,
+      "Friedman rejected; Nemenyi applied",
+      "Friedman not rejected"
+    ),
+    "Final superior model set"
+  ),
+
+  `Best-ranked model` = c(
+    best_model_clean,
+    "—"
+  ),
+
+  `Competitive set` = c(
+    nemenyi_set_clean,
+    mcs_set_clean
+  ),
+
+  `Number retained` = c(
+    length(nemenyi_set),
+    mcs_h1$N_Included
+  ),
+
+  `Oracle retained` = c(
+    ifelse(nemenyi_oracle_retained, "Yes", "No"),
+    ifelse(mcs_oracle_retained, "Yes", "No")
+  )
+)
+
+
+# ---------------------------------------------------------
+# 4. Display table
+# ---------------------------------------------------------
+# Create a cleaner display table
+baseline_comparison |>
+  gt::gt() |>
+  
+  # Set more suitable column widths
+  gt::cols_width(
+    Procedure ~ gt::pct(18),
+    `Statistical result` ~ gt::pct(17),
+    `Best-ranked model` ~ gt::pct(20),
+    `Competitive set` ~ gt::pct(28),
+    `Number retained` ~ gt::pct(10),
+    `Oracle retained` ~ gt::pct(9)
+  ) |>
+  gt::cols_align(
+    align = "center",
+    columns = c(
+      `Statistical result`,
+      `Best-ranked model`,
+      `Competitive set`,
+      `Number retained`,
+      `Oracle retained`
+    )
+  ) |>
+  gt::cols_align(
+    align = "left",
+    columns = c(
+      Procedure,
+      `Competitive set`
+    )
+  ) |>
+  gt::tab_options(
+    table.font.size = gt::px(9),
+    data_row.padding = gt::px(3),
+    column_labels.padding = gt::px(4)
+  )
+```
+
+The Friedman test rejects the null hypothesis of equal model-ranking performance at $h=1$, allowing the Nemenyi post-hoc comparison to proceed. The oracle GJR-GARCH model has the lowest average rank, with a Nemenyi critical difference of `r round(critical_difference, 3)`.
+
+The Nemenyi procedure identifies the oracle as the best-ranked model and separates it from the remaining competing forecasts. In contrast, MCS retains two models in its final superior set: the oracle GJR-GARCH and estimated GJR-GARCH. Both procedures therefore retain the known oracle, but they differ substantially in the degree of model separation produced from the same forecast-loss observations.
+
+The broader MCS set indicates that the loss evidence is insufficient to distinguish the oracle from the estimated GJR-GARCH models at the chosen significance level. Nemenyi, by contrast, produces a more selective conclusion based on differences in average rank. This difference is notable because the descriptive results already show that rankings and average loss magnitudes do not necessarily order the competing models in the same way.
+
+The baseline experiment provides an initial comparison of the Friedman–Nemenyi and MCS procedures under a controlled forecasting environment. Although both procedures retain the known oracle, they differ in the degree of model separation produced from the same loss observations. However, these findings are based on a single simulated return path and a fixed experimental configuration, so they do not establish whether the observed differences are systematic. @sec-stress-test-analysis therefore extends the baseline analysis through deliberate perturbations of the oracle VaR forecast and stress tests involving evaluation sample size, rolling-window length and signal-to-noise ratio. The stability of the procedures across repeated simulated samples is subsequently examined through the Monte Carlo study in @sec-monte-carlo-analysis.
